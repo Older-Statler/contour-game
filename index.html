@@ -10,15 +10,30 @@
   <header>
     <h1>Contour Challenge</h1>
     <div class="status">
+      <div class="tracks" role="group" aria-label="Track">
+        <button type="button" data-track="scouts">Scouts</button>
+        <button type="button" data-track="explorers">Explorers</button>
+      </div>
+      <select id="level" aria-label="Level"></select>
+      <span id="round"></span>
       <span id="score">0 pts</span>
       <span class="seed">Landscape <b id="seed"></b></span>
       <button id="new-land" type="button">New landscape</button>
     </div>
   </header>
   <main>
-    <section class="panel">
+    <section class="panel view-panel">
       <h2 id="view-label">The view you need to find</h2>
       <canvas id="view"></canvas>
+      <div id="card" class="card" hidden>
+        <h3 id="card-title"></h3>
+        <p id="card-body"></p>
+        <p id="card-sub" class="sub"></p>
+        <div class="card-actions">
+          <button id="card-again" type="button" hidden>Try again</button>
+          <button id="card-go" type="button">Start ▶</button>
+        </div>
+      </div>
     </section>
     <section class="panel map-panel">
       <h2>The map</h2>

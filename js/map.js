@@ -161,7 +161,7 @@ export class MapView {
         const x = (g[i] + g[i + 2]) / 2, y = (g[i + 1] + g[i + 3]) / 2;
         const X = this.px(x), Y = this.py(y);
         if (X < 30 || Y < 30 || X > s - 30 || Y > s - 30) continue;
-        if (mine.some((m) => Math.hypot(m[0] - X, m[1] - Y) < s * 0.28)) continue;
+        if (mine.some((m) => Math.hypot(m[0] - X, m[1] - Y) < s * (this.labelSpacing || 0.28))) continue;
         if (placed.some((m) => Math.hypot(m[0] - X, m[1] - Y) < s * 0.07)) continue;
         let a = Math.atan2(this.py(g[i + 3]) - this.py(g[i + 1]), this.px(g[i + 2]) - this.px(g[i]));
         // OS convention: the top of the number faces uphill

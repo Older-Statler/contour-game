@@ -30,38 +30,82 @@ function makeValueNoise(rng, size = 64) {
   };
 }
 
+// The landforms each lesson is built around. Each returns a list of (stretched, rotated) bumps and dips.
+function buildFeatures(form, rand, inner, rng, busy) {
+  const f = [];
+  const C = (MAP_MIN + MAP_MAX) / 2;
+  const near = (m) => C + rand(-m, m);
+  const spur = (cx, cy, amp, sx, ang, strong = false) => {
+    const dist = sx * (strong ? rand(0.8, 1.1) : rand(0.9, 1.4));
+    f.push({ cx: cx + Math.cos(ang) * dist, cy: cy + Math.sin(ang) * dist,
+      amp: amp * (strong ? rand(0.45, 0.6) : rand(0.3, 0.45)), sx: rand(320, 520), sy: rand(90, 140), rot: ang });
+  };
+  const valley = (cx, cy, rot, amp = rand(30, 60)) =>
+    f.push({ cx, cy, amp: -amp, sx: rand(900, 1400), sy: rand(120, 200), rot });
+  switch (form) {
+    case 'hill': { // one clear, rounded hill
+      f.push({ cx: near(250), cy: near(250), amp: rand(150, 220), sx: rand(420, 560), sy: 0, rot: rand(0, Math.PI) });
+      f[0].sy = f[0].sx * rand(0.75, 1);
+      break;
+    }
+    case 'valley': { // two long ridges with a valley and stream between them
+      const rot = rand(0, Math.PI), cs = Math.cos(rot + Math.PI / 2), sn = Math.sin(rot + Math.PI / 2);
+      const gap = rand(550, 700), cx = near(150), cy = near(150);
+      for (const side of [-1, 1]) {
+        f.push({ cx: cx + cs * gap * side, cy: cy + sn * gap * side, amp: rand(110, 170), sx: rand(1100, 1500), sy: rand(260, 340), rot });
+      }
+      valley(cx, cy, rot, rand(40, 60));
+      break;
+    }
+    case 'spur': { // a hill with two or three spurs reaching out
+      const cx = near(250), cy = near(250), amp = rand(160, 210), sx = rand(320, 420);
+      f.push({ cx, cy, amp, sx, sy: sx * rand(0.8, 1), rot: rand(0, Math.PI) });
+      const n = 3 + Math.floor(rng() * 2), a0 = rand(0, Math.PI * 2);
+      for (let i = 0; i < n; i++) spur(cx, cy, amp, sx, a0 + (i * Math.PI * 2) / n + rand(-0.4, 0.4), true);
+      break;
+    }
+    case 'saddle': { // two summits joined by a lower col
+      const rot = rand(0, Math.PI), half = rand(560, 660), cx = near(120), cy = near(120);
+      const cs = Math.cos(rot), sn = Math.sin(rot);
+      const amp = rand(160, 210);
+      f.push({ cx: cx + cs * half, cy: cy + sn * half, amp, sx: rand(250, 310), sy: rand(260, 330), rot });
+      f.push({ cx: cx - cs * half, cy: cy - sn * half, amp: amp * rand(0.8, 1.05), sx: rand(250, 310), sy: rand(260, 330), rot });
+      f.push({ cx, cy, amp: amp * rand(0.25, 0.35), sx: half * 0.9, sy: rand(140, 200), rot });
+      break;
+    }
+    case 'steep': { // a hill with one steep face and one long gentle slope
+      const rot = rand(0, Math.PI * 2);
+      f.push({ cx: near(200), cy: near(200), amp: rand(170, 230), sx: rand(650, 800), sxBack: rand(130, 180), sy: rand(450, 600), rot });
+      break;
+    }
+    default: { // mixed: several hills, spurs and valleys
+      const nHills = (busy ? 3 : 2) + Math.floor(rng() * 3);
+      for (let i = 0; i < nHills; i++) {
+        const cx = inner(300), cy = inner(300), amp = rand(70, 200), sx = rand(250, 520);
+        const h = { cx, cy, amp, sx, sy: sx * rand(0.45, 1), rot: rand(0, Math.PI) };
+        if (busy && rng() < 0.3) h.sxBack = sx * rand(0.3, 0.5);
+        f.push(h);
+        if (rng() < 0.75) spur(cx, cy, amp, sx, rand(0, Math.PI * 2));
+      }
+      const nValleys = 1 + Math.floor(rng() * 2);
+      for (let i = 0; i < nValleys; i++) valley(inner(500), inner(500), rand(0, Math.PI));
+    }
+  }
+  // a little background relief so simple lessons don't sit on a billiard table
+  if (form !== 'mixed') {
+    for (let i = 0; i < 3; i++) f.push({ cx: inner(0), cy: inner(0), amp: rand(10, 30), sx: rand(250, 450), sy: rand(200, 400), rot: rand(0, Math.PI) });
+  }
+  return f;
+}
+
 // Builds a random landscape: a few hills (some with spurs), a valley or two, and gentle noise.
-export function generateTerrain(seed) {
-  const rng = makeRng('terrain:' + seed);
+export function generateTerrain(seed, opts = {}) {
+  const rng = makeRng('terrain:' + (opts.form || 'mixed') + ':' + seed);
   const noise = makeValueNoise(rng);
   const rand = (a, b) => a + rng() * (b - a);
   const inner = (m) => rand(MAP_MIN + m, MAP_MAX - m);
 
-  const features = [];
-  const nHills = 2 + Math.floor(rng() * 3);
-  for (let i = 0; i < nHills; i++) {
-    const cx = inner(300), cy = inner(300);
-    const amp = rand(70, 200);
-    const sx = rand(250, 520);
-    const rot = rand(0, Math.PI);
-    features.push({ cx, cy, amp, sx, sy: sx * rand(0.45, 1), rot });
-    // a spur running off the hill
-    if (rng() < 0.75) {
-      const ang = rand(0, Math.PI * 2);
-      const dist = sx * rand(0.9, 1.5);
-      features.push({
-        cx: cx + Math.cos(ang) * dist, cy: cy + Math.sin(ang) * dist,
-        amp: amp * rand(0.25, 0.45), sx: rand(300, 500), sy: rand(90, 160), rot: ang,
-      });
-    }
-  }
-  const nValleys = 1 + Math.floor(rng() * 2);
-  for (let i = 0; i < nValleys; i++) {
-    features.push({
-      cx: inner(500), cy: inner(500), amp: -rand(30, 70),
-      sx: rand(700, 1300), sy: rand(110, 200), rot: rand(0, Math.PI),
-    });
-  }
+  const features = buildFeatures(opts.form || 'mixed', rand, inner, rng, opts.busy);
   for (const f of features) { f.cos = Math.cos(f.rot); f.sin = Math.sin(f.rot); }
 
   const base = Math.round(rand(40, 110));
@@ -73,11 +117,12 @@ export function generateTerrain(seed) {
       for (const f of features) {
         const dx = x - f.cx, dy = y - f.cy;
         const u = dx * f.cos + dy * f.sin, v = -dx * f.sin + dy * f.cos;
-        h += f.amp * Math.exp(-0.5 * ((u * u) / (f.sx * f.sx) + (v * v) / (f.sy * f.sy)));
+        const sx = u < 0 && f.sxBack ? f.sxBack : f.sx; // sxBack makes one side steeper
+        h += f.amp * Math.exp(-0.5 * ((u * u) / (sx * sx) + (v * v) / (f.sy * f.sy)));
       }
       let n = 0, amp = 1, freq = 1 / 900;
       for (let o = 0; o < 4; o++) { n += amp * noise(x * freq, y * freq); amp *= 0.5; freq *= 2; }
-      h += n * 18;
+      h += n * (opts.noise ?? 18);
       raw[j * N + i] = h;
     }
   }
@@ -98,7 +143,7 @@ export function generateTerrain(seed) {
 
   const t = { seed, h, base };
   t.streams = computeStreams(t);
-  t.woods = computeWoods(t, rng);
+  t.woods = computeWoods(t, rng, opts.woods ?? 0.42);
   return t;
 }
 
@@ -175,7 +220,7 @@ function computeStreams(t) {
 }
 
 // ---------- Woodland: a few blobs on gentler ground, as on a real map ----------
-function computeWoods(t, rng) {
+function computeWoods(t, rng, threshold) {
   const noise = makeValueNoise(rng);
   const wood = new Uint8Array(N * N);
   const off = rng() * 100;
@@ -184,7 +229,7 @@ function computeWoods(t, rng) {
     const gx = (t.h[k + 1] - t.h[k - 1]) / (2 * CELL), gy = (t.h[k + N] - t.h[k - N]) / (2 * CELL);
     if (Math.hypot(gx, gy) > 0.3 || t.streams.isStream[k]) continue;
     const n = noise(i / 22 + off, j / 22) * 0.7 + noise(i / 7, j / 7 + off) * 0.3;
-    if (n > 0.42) wood[k] = 1;
+    if (n > threshold) wood[k] = 1;
   }
   return wood;
 }

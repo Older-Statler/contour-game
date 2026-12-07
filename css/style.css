@@ -15,14 +15,14 @@ body {
   background: var(--paper);
   color: var(--ink);
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-  font-size: clamp(16px, 1.4vw, 26px);
+  font-size: clamp(14px, 1.3vw, 26px);
 }
 header {
   display: flex; align-items: center; justify-content: space-between;
   padding: 0.4em 1em; background: var(--accent); color: #fff;
 }
 h1 { margin: 0; font-size: 1.5em; letter-spacing: 0.02em; }
-.status { display: flex; gap: 1.2em; align-items: center; }
+.status { display: flex; gap: 0.9em; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .seed { opacity: 0.85; font-size: 0.85em; }
 button {
   font: inherit; font-weight: 700; cursor: pointer;
@@ -54,3 +54,24 @@ footer {
 .feedback.near { color: var(--near); }
 .feedback.bad { color: var(--bad); }
 #next { background: var(--accent); color: #fff; border-color: var(--accent); white-space: nowrap; }
+
+/* track and level controls */
+.tracks { display: inline-flex; border: 2px solid #fff; border-radius: 0.4em; overflow: hidden; }
+.tracks button { border: 0; border-radius: 0; background: transparent; color: #fff; padding: 0.3em 0.7em; }
+.tracks button.on { background: #fff; color: var(--accent); }
+header select { font: inherit; font-weight: 600; padding: 0.25em 0.4em; border-radius: 0.4em; border: 0; }
+#round { font-weight: 600; }
+
+/* lesson and level-end card, laid over the view */
+.view-panel { position: relative; }
+.card {
+  position: absolute; inset: 2.2em 8% auto 8%;
+  background: #fff; border-radius: 10px; padding: 1.1em 1.4em;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.35); border-top: 8px solid var(--accent);
+}
+.card[hidden] { display: none; }
+.card h3 { margin: 0 0 0.5em; font-size: 1.35em; color: var(--accent); }
+.card p { margin: 0 0 0.6em; font-size: 1.12em; line-height: 1.4; }
+.card .sub { font-size: 0.95em; opacity: 0.8; }
+.card-actions { display: flex; justify-content: flex-end; gap: 0.6em; }
+#card-go { background: var(--accent); color: #fff; border-color: var(--accent); }

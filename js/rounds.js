@@ -34,8 +34,15 @@ function interest(t, x, y, heading, sky) {
   if (max - min < 1.0) return -1;        // nothing to see
   const medianDist = d[d.length >> 1];
   if (isWood(t, x, y)) return -1;        // can't see out of a wood
-  if (d[Math.floor(d.length * 0.3)] < 250) return -1; // a big slope fills the frame
+  if (d[Math.floor(d.length * 0.4)] < 350) return -1; // a big slope fills the frame
   if (medianDist < 600) return -1;       // skyline is just the nearby ground
+  // a slope rising sharply beside you would fill that part of the frame
+  let walled = 0;
+  for (let r = -33; r <= 33; r += 6) {
+    const b = (heading + r) * Math.PI / 180;
+    if (heightAt(t, x + Math.sin(b) * 150, y + Math.cos(b) * 150) - sky.eye > 18) walled += 1;
+  }
+  if (walled >= 3) return -1;
   // how far the viewer stands above the land in front
   const a = heading * Math.PI / 180;
   let ahead = 0;
@@ -45,7 +52,12 @@ function interest(t, x, y, heading, sky) {
   return (max - min) * 0.6 + wiggle * 0.3 + lift * 0.12 + Math.min(medianDist, 1500) / 600;
 }
 
-export function makeRound(t, roundSeed) {
+// opts.near: how different the nearly-right view is (skyline difference in degrees, higher = easier to rule out)
+// opts.wrongMin: how different the wrong views must be
+export function makeRound(t, roundSeed, opts = {}) {
+  const nearTarget = opts.near ?? 3.0;
+  const nearLo = nearTarget - 0.8, nearHi = nearTarget + 1.2;
+  const wrongMin = opts.wrongMin ?? 4;
   const rng = makeRng('round:' + t.seed + ':' + roundSeed);
   const rand = (a, b) => a + rng() * (b - a);
 
@@ -64,18 +76,18 @@ export function makeRound(t, roundSeed) {
 
   // 2. Nearly right: close by and facing roughly the same way, but the view is noticeably different.
   let near = null, nearFallback = null;
-  for (let tries = 0; tries < 120; tries++) {
-    const ang = rand(0, Math.PI * 2), dist = rand(260, 480);
+  for (let tries = 0; tries < 200; tries++) {
+    const ang = rand(0, Math.PI * 2), dist = rand(320, 600);
     const x = correct.x + Math.cos(ang) * dist, y = correct.y + Math.sin(ang) * dist;
-    const heading = (correct.heading + rand(-30, 30) + 360) % 360;
+    const heading = (correct.heading + rand(-40, 40) + 360) % 360;
     if (!inMap(x, y, 180) || !looksIntoMap(x, y, heading)) continue;
     const sky = skyline(t, x, y, heading, FOV);
     if (interest(t, x, y, heading, sky) < 0) continue;
     const diff = rms(sky, correct.sky);
     const cand = { x, y, heading, sky, diff };
-    if (diff >= 1.0 && diff <= 3.5) {
-      if (!near || Math.abs(diff - 1.8) < Math.abs(near.diff - 1.8)) near = cand;
-    } else if (diff > 0.6 && (!nearFallback || diff < nearFallback.diff)) nearFallback = cand;
+    if (diff >= nearLo && diff <= nearHi) {
+      if (!near || Math.abs(diff - nearTarget) < Math.abs(near.diff - nearTarget)) near = cand;
+    } else if (diff > 1.2 && (!nearFallback || Math.abs(diff - nearTarget) < Math.abs(nearFallback.diff - nearTarget))) nearFallback = cand;
   }
   near = near || nearFallback;
 
@@ -92,7 +104,19 @@ export function makeRound(t, roundSeed) {
     if (!relaxed && interest(t, x, y, heading, sky) < 0) continue;
     if (relaxed && isWood(t, x, y)) continue;
     const diff = rms(sky, correct.sky);
-    if (diff < (relaxed ? 2.5 : 3)) continue;
+    if (diff < (relaxed ? wrongMin - 0.8 : wrongMin)) continue;
+    wrong.push({ x, y, heading, sky, diff });
+  }
+
+  // last resort on very plain landscapes: any open spot well away from the others
+  for (let tries = 0; tries < 2000 && pins.length + wrong.length < 4; tries++) {
+    const x = rand(MAP_MIN + 200, MAP_MAX - 200), y = rand(MAP_MIN + 200, MAP_MAX - 200);
+    const heading = rand(0, 360);
+    if (isWood(t, x, y) || !looksIntoMap(x, y, heading)) continue;
+    if ([...pins, ...wrong].some((p) => Math.hypot(p.x - x, p.y - y) < 400)) continue;
+    const sky = skyline(t, x, y, heading, FOV);
+    const diff = rms(sky, correct.sky);
+    if (diff < Math.max(2, (near?.diff ?? 2) + 0.8)) continue;
     wrong.push({ x, y, heading, sky, diff });
   }
 
