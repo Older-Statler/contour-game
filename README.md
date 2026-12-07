@@ -1,0 +1,39 @@
+# Contour Challenge
+
+A browser game that teaches Scouts and Explorers to read contour lines. It shows a view of a landscape and an Ordnance Survey style map of the same ground. Four pins sit on the map: one is where the view was seen from, one is nearly right, and two are wrong. Players pick the pin whose position and arrow match the view.
+
+Designed for a laptop on a projector. It runs fully offline: no internet needed once it's served.
+
+## Playing
+
+- Click a pin on the map, or press **A**, **B**, **C** or **D**.
+- After answering, click any pin (or press its letter) to see the view from there and compare.
+- **Next round** (or Enter) gives a new view on the same landscape. **New landscape** makes a fresh map.
+- Each landscape has a name such as `fox-7731`, shown at the top and in the address (`#seed=fox-7731`). Share or bookmark it to replay the same landscape.
+
+Scoring: 2 points for the correct pin, 1 for the nearly-right pin.
+
+## How it works
+
+- `js/terrain.js` generates hills, spurs, valleys, streams and woods from the seed, traces contours (10 m interval, every 50 m thicker and labelled with the top of the number facing uphill, as on OS maps) and works out what can be seen from a spot.
+- `js/rounds.js` picks the correct viewpoint (standing a little above the ground in front, looking across at hills a few hundred metres away), a nearly-right pin close by facing a similar way, and two wrong pins whose skylines clearly differ.
+- `js/map.js` draws the map. The style imitates OS Explorer maps; it uses no OS data or branding.
+- `js/view3d.js` draws the 3D view with three.js (vendored in `vendor/`, MIT licence).
+
+## Running
+
+Any static web server will do, for example:
+
+```
+python3 -m http.server 8000
+```
+
+then open http://localhost:8000. (Opening `index.html` directly from disk won't work, because browsers block JavaScript modules from `file://`.)
+
+### Docker (home server dev copy)
+
+```
+docker compose up -d --build
+```
+
+serves it on port 8208.

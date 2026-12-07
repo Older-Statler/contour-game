@@ -1,0 +1,8 @@
+# Dev copy of Contour Challenge on the home server.
+services:
+  contour-game-dev:
+    build: .
+    container_name: contour-game-dev
+    ports:
+      - "8208:80"
+    restart: unless-stopped
