@@ -7,10 +7,12 @@ import { LandscapeView } from './view3d.js';
 import { randomSeed } from './rng.js';
 import { describe, explainCorrect, explainDifference, clues } from './explain.js';
 import { TRACKS, ROUNDS_PER_LEVEL, levelsFor, parseLevel } from './levels.js';
+import { Teams } from './teams.js';
 
 const $ = (id) => document.getElementById(id);
 const map = new MapView($('map'));
 const view = new LandscapeView($('view'));
+const teams = new Teams();
 
 const state = {
   track: 'scouts', level: 1, seed: null,
@@ -84,6 +86,11 @@ function showLevelEnd() {
   $('card-sub').textContent = last
     ? (state.track === 'scouts' ? 'That was the last Scouts level. Ready for the Explorers track?' : 'That was the last level. Try a new landscape for more practice.')
     : `Next: Level ${lv.number + 1}, ${levels[lv.number].name}.`;
+  if (teams.enabled) {
+    const medal = ['🥇', '🥈', '🥉'];
+    $('card-sub').textContent += '  Team standings: ' + teams.ranked()
+      .map((t, i) => `${medal[i] || (i + 1) + '.'} ${t.name} ${t.score}`).join(',  ');
+  }
   $('card-again').hidden = false;
   $('card-again').onclick = () => { $('card').hidden = true; startLevel(state.track, state.level); };
   let go;
@@ -111,13 +118,20 @@ function newRound() {
   $('view-label').textContent = 'The view you need to find';
   setFeedback('Which pin shows where this view was seen from, looking the way its arrow points?', '',
     'Tip: ' + currentLevel().tip);
+  showTurn();
   $('next').hidden = true;
   updateStatus();
 }
 
+function showTurn() {
+  const t = teams.current();
+  $('turn').hidden = !t;
+  if (t) $('turn').textContent = `${t.name}, it's your turn`;
+}
+
 function updateStatus() {
   $('round').textContent = `Round ${state.round} of ${ROUNDS_PER_LEVEL}`;
-  $('score').textContent = `${state.levelScore} pts`;
+  $('score').textContent = `${state.levelScore} ${state.levelScore === 1 ? 'pt' : 'pts'}`;
 }
 
 function setFeedback(text, kind, explain = '') {
@@ -144,17 +158,21 @@ function answer(pin) {
   const why = explainCorrect(cf);
   map.sightLines = { from: state.correct, hills: cf.hills };
   $('clue').hidden = true;
+  const team = teams.current();
+  const who = team ? `${team.name}: ` : '';
+  const points = pin.kind === 'correct' ? 2 : pin.kind === 'near' ? 1 : 0;
+  state.levelScore += points;
+  teams.record(points, pin.kind === 'correct');
   if (pin.kind === 'correct') {
-    state.levelScore += 2;
-    setFeedback(`Correct! Pin ${c} is the spot. +2 points`, 'good', why);
+    setFeedback(`${who}Correct! Pin ${c} is the spot. +2 points`, 'good', why);
   } else if (pin.kind === 'near') {
-    state.levelScore += 1;
-    setFeedback(`Close! The answer was pin ${c}. +1 point`, 'near',
+    setFeedback(`${who}Close! The answer was pin ${c}. +1 point`, 'near',
       `${explainDifference(state.facts.get(pin), cf)} ${why}`);
   } else {
-    setFeedback(`Not this time. The answer was pin ${c}.`, 'bad',
+    setFeedback(`${who}Not this time. The answer was pin ${c}.`, 'bad',
       `${explainDifference(state.facts.get(pin), cf)} ${why}`);
   }
+  $('turn').hidden = true;
   updateStatus();
   map.draw();
   $('next').textContent = state.round >= ROUNDS_PER_LEVEL ? 'Finish level ▶' : 'Next round ▶';
@@ -180,9 +198,79 @@ function showViewFrom(pin) {
     : explainDifference(f, state.facts.get(state.correct));
 }
 
+// ---------- teams and leaderboard ----------
+function renderTeams() {
+  $('teams-on').checked = teams.s.enabled;
+  const ul = $('team-list');
+  ul.innerHTML = '';
+  teams.list.forEach((t, i) => {
+    const li = document.createElement('li');
+    const input = document.createElement('input');
+    input.value = t.name; input.maxLength = 24; input.setAttribute('aria-label', 'Team name');
+    input.addEventListener('change', () => { teams.rename(i, input.value); renderTeams(); });
+    const score = document.createElement('span');
+    score.textContent = `${t.score} pts`;
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'remove'; del.textContent = '✕'; del.title = 'Remove ' + t.name;
+    del.addEventListener('click', () => { teams.remove(i); renderTeams(); });
+    li.append(input, score, del);
+    ul.appendChild(li);
+  });
+  $('new-session').textContent = 'New session (reset scores)';
+  $('new-session').dataset.armed = '';
+}
+
+function renderBoard() {
+  const rows = $('board-rows');
+  rows.innerHTML = '';
+  const medal = ['🥇', '🥈', '🥉'];
+  const ranked = teams.ranked();
+  ranked.forEach((t, i) => {
+    const tr = document.createElement('tr');
+    if (i === 0 && t.score > 0) tr.className = 'top';
+    const pct = t.played ? Math.round((100 * t.correct) / t.played) + '%' : '-';
+    for (const [cls, txt] of [['rank', medal[i] || String(i + 1)], ['', t.name], ['pts', t.score], ['', t.played], ['', pct]]) {
+      const td = document.createElement('td'); td.className = cls; td.textContent = txt; tr.appendChild(td);
+    }
+    rows.appendChild(tr);
+  });
+  $('board-empty').hidden = ranked.length > 0;
+  const h = teams.history.slice(0, 3);
+  $('board-history').textContent = h.length
+    ? 'Past winners: ' + h.map((x) => `${x.winner} (${x.score} pts, ${new Date(x.date).toLocaleDateString('en-GB')})`).join(';  ')
+    : '';
+}
+
+const overlayOpen = () => !$('teams-panel').hidden || !$('board').hidden;
+function closeOverlays() { $('teams-panel').hidden = true; $('board').hidden = true; if (!state.answered) showTurn(); }
+
+$('open-teams').addEventListener('click', () => { renderTeams(); $('teams-panel').hidden = false; $('team-name').focus(); });
+$('close-teams').addEventListener('click', closeOverlays);
+$('open-board').addEventListener('click', () => { renderBoard(); $('board').hidden = false; });
+$('close-board').addEventListener('click', closeOverlays);
+$('teams-on').addEventListener('change', (e) => { teams.enabled = e.target.checked; });
+$('team-add').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (teams.add($('team-name').value)) {
+    $('team-name').value = '';
+    if (teams.list.length === 1) teams.enabled = true; // first team switches team play on
+    renderTeams();
+  }
+  $('team-name').focus();
+});
+$('new-session').addEventListener('click', (e) => {
+  const b = e.currentTarget;
+  if (!b.dataset.armed) { b.dataset.armed = '1'; b.textContent = 'Sure? Click again to reset'; return; }
+  teams.newSession();
+  renderTeams();
+});
+for (const o of ['teams-panel', 'board']) {
+  $(o).addEventListener('click', (e) => { if (e.target.id === o) closeOverlays(); });
+}
+
 // ---------- events ----------
 $('map').addEventListener('click', (e) => {
-  if (!$('card').hidden) return;
+  if (!$('card').hidden || overlayOpen()) return;
   const pin = map.pinAt(e.clientX, e.clientY);
   if (!pin) return;
   if (!state.answered) answer(pin);
@@ -199,7 +287,9 @@ for (const b of document.querySelectorAll('[data-track]')) {
   b.addEventListener('click', () => { if (b.dataset.track !== state.track) startLevel(b.dataset.track, 1); });
 }
 document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'SELECT') return;
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
+  if (overlayOpen()) { if (e.key === 'Escape') closeOverlays(); return; }
+  if (e.key.toUpperCase() === 'L' && $('card').hidden) { renderBoard(); $('board').hidden = false; return; }
   if (!$('card').hidden) {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('card-go').click(); }
     return;

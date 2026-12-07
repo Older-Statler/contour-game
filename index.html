@@ -19,6 +19,8 @@
       <span id="score">0 pts</span>
       <span class="seed">Landscape <b id="seed"></b></span>
       <button id="new-land" type="button">New landscape</button>
+      <button id="open-teams" type="button">Teams</button>
+      <button id="open-board" type="button">Leaderboard</button>
     </div>
   </header>
   <main>
@@ -42,6 +44,7 @@
   </main>
   <footer>
     <div class="messages">
+      <p id="turn" class="turn" hidden></p>
       <p id="feedback" class="feedback"></p>
       <p id="explain" class="explain"></p>
     </div>
@@ -50,6 +53,33 @@
       <button id="next" type="button" hidden>Next round ▶</button>
     </div>
   </footer>
+  <div id="teams-panel" class="overlay" hidden>
+    <div class="dialog">
+      <h3>Teams</h3>
+      <label class="switch"><input type="checkbox" id="teams-on"> Play in teams (patrols take turns, one round each)</label>
+      <ul id="team-list" class="team-list"></ul>
+      <form id="team-add" class="team-add">
+        <input id="team-name" type="text" maxlength="24" placeholder="Patrol or team name, e.g. Kestrels" autocomplete="off">
+        <button type="submit">Add</button>
+      </form>
+      <div class="dialog-actions">
+        <button id="new-session" type="button">New session (reset scores)</button>
+        <button id="close-teams" type="button" class="primary">Done</button>
+      </div>
+    </div>
+  </div>
+  <div id="board" class="overlay" hidden>
+    <div class="dialog board">
+      <h3>Leaderboard</h3>
+      <table>
+        <thead><tr><th></th><th>Team</th><th>Points</th><th>Rounds</th><th>Spot on</th></tr></thead>
+        <tbody id="board-rows"></tbody>
+      </table>
+      <p id="board-empty" class="sub" hidden>No teams yet. Add your patrols under Teams.</p>
+      <p id="board-history" class="sub"></p>
+      <div class="dialog-actions"><button id="close-board" type="button" class="primary">Close</button></div>
+    </div>
+  </div>
   <script type="module" src="js/game.js"></script>
 </body>
 </html>

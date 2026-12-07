@@ -19,6 +19,13 @@ Explorers get harder rounds: the nearly-right and wrong pins look more like the 
 - **Give a clue** (or **H**) reveals one clue at a time before anyone answers: uphill or downhill, how steep, which hill is in view, where the woods are, and which way you face.
 - After an answer, the game explains why: what you'd see from the pin you picked, and what to look for from the right one. Dashed lines on the map show the hills you can see from the pin.
 
+### Troop scores
+
+- **Teams** (top right): add your patrols. Adding the first one switches team play on; untick it to play without teams. Patrols take turns, one round each, and the game shows whose turn it is. Points go to that patrol.
+- **Leaderboard** (or **L**): big standings for the projector, with points, rounds played and how often each patrol was spot on. The level-end card shows the standings too.
+- **New session** (in Teams) resets the scores but keeps the names, and remembers the last winners.
+- Scores are saved in this browser on this laptop (local storage), so they survive a refresh or a restart, and nothing is sent anywhere. A different browser or laptop starts with its own scores.
+
 Scoring: 2 points for the correct pin, 1 for the nearly-right pin.
 
 ## How it works
@@ -27,6 +34,7 @@ Scoring: 2 points for the correct pin, 1 for the nearly-right pin.
 - `js/rounds.js` picks the correct viewpoint (standing a little above the ground in front, looking across at hills a few hundred metres away), a nearly-right pin close by facing a similar way, and two wrong pins whose skylines clearly differ.
 - `js/explain.js` works out what each pin would see (slope, contour spacing, hills in view, valleys, woods) and turns it into the feedback and clue sentences.
 - `js/levels.js` holds the tracks, levels and lesson text. Edit the wording there.
+- `js/teams.js` keeps the patrols, turns and scores in local storage.
 - `js/map.js` draws the map. The style imitates OS Explorer maps; it uses no OS data or branding.
 - `js/view3d.js` draws the 3D view with three.js (vendored in `vendor/`, MIT licence): a 10 m mesh smoothed from the height grid, sun shadows, darker hollows and lighter ridges, field and moorland colours, conifer and broadleaf trees matching the map symbols, and a hazy ring of distant hills beyond the map.
 

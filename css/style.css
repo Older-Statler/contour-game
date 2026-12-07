@@ -21,8 +21,10 @@ header {
   display: flex; align-items: center; justify-content: space-between;
   padding: 0.4em 1em; background: var(--accent); color: #fff;
 }
-h1 { margin: 0; font-size: 1.5em; letter-spacing: 0.02em; }
-.status { display: flex; gap: 0.9em; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+h1 { margin: 0; font-size: 1.35em; letter-spacing: 0.02em; white-space: nowrap; }
+.status { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; justify-content: flex-end; font-size: 0.9em; }
+.status button { padding: 0.3em 0.7em; }
+header { gap: 1em; }
 .seed { opacity: 0.85; font-size: 0.85em; }
 button {
   font: inherit; font-weight: 700; cursor: pointer;
@@ -75,3 +77,37 @@ header select { font: inherit; font-weight: 600; padding: 0.25em 0.4em; border-r
 .card .sub { font-size: 0.95em; opacity: 0.8; }
 .card-actions { display: flex; justify-content: flex-end; gap: 0.6em; }
 #card-go { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* teams and leaderboard */
+.turn { margin: 0 0 0.2em; font-weight: 800; color: var(--accent); font-size: 1.15em; }
+.turn[hidden] { display: none; }
+.overlay {
+  position: fixed; inset: 0; background: rgba(20, 10, 30, 0.55);
+  display: flex; align-items: center; justify-content: center; z-index: 10;
+}
+.overlay[hidden] { display: none; }
+.dialog {
+  background: #fff; border-radius: 12px; padding: 1.2em 1.6em; width: min(92vw, 34em);
+  max-height: 90vh; overflow: auto; border-top: 8px solid var(--accent);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4);
+}
+.dialog h3 { margin: 0 0 0.6em; color: var(--accent); font-size: 1.5em; }
+.dialog .sub { opacity: 0.8; font-size: 0.95em; }
+.switch { display: flex; gap: 0.5em; align-items: center; font-weight: 600; margin-bottom: 0.6em; }
+.switch input { width: 1.2em; height: 1.2em; }
+.team-list { list-style: none; padding: 0; margin: 0 0 0.6em; }
+.team-list li { display: flex; gap: 0.5em; align-items: center; margin-bottom: 0.4em; }
+.team-list input, .team-add input { font: inherit; flex: 1; padding: 0.3em 0.5em; border: 2px solid #ccc; border-radius: 0.4em; }
+.team-list .remove { color: var(--bad); border-color: var(--bad); padding: 0.2em 0.6em; }
+.team-add { display: flex; gap: 0.5em; margin-bottom: 0.8em; }
+.dialog-actions { display: flex; justify-content: space-between; gap: 0.6em; margin-top: 0.6em; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.board { width: min(94vw, 44em); font-size: 1.15em; }
+.board table { width: 100%; border-collapse: collapse; }
+.board th { text-align: left; font-size: 0.8em; opacity: 0.7; padding: 0.2em 0.5em; }
+.board td { padding: 0.45em 0.5em; border-top: 1px solid #eee; font-weight: 600; }
+.board td.rank { width: 2em; font-size: 1.3em; text-align: center; }
+.board td.pts { font-size: 1.4em; color: var(--accent); }
+.board tr.top td { background: #fbf3d6; }
+.levelboard { margin: 0.4em 0 0.6em; padding: 0; list-style: none; }
+.levelboard li { font-weight: 600; }
