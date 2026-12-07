@@ -28,7 +28,7 @@ Scoring: 2 points for the correct pin, 1 for the nearly-right pin.
 - `js/explain.js` works out what each pin would see (slope, contour spacing, hills in view, valleys, woods) and turns it into the feedback and clue sentences.
 - `js/levels.js` holds the tracks, levels and lesson text. Edit the wording there.
 - `js/map.js` draws the map. The style imitates OS Explorer maps; it uses no OS data or branding.
-- `js/view3d.js` draws the 3D view with three.js (vendored in `vendor/`, MIT licence).
+- `js/view3d.js` draws the 3D view with three.js (vendored in `vendor/`, MIT licence): a 10 m mesh smoothed from the height grid, sun shadows, darker hollows and lighter ridges, field and moorland colours, conifer and broadleaf trees matching the map symbols, and a hazy ring of distant hills beyond the map.
 
 ## Running
 

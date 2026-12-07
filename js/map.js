@@ -72,13 +72,19 @@ export class MapView {
       if (x < MAP_MIN - CELL || x > MAP_MAX + CELL || y < MAP_MIN - CELL || y > MAP_MAX + CELL) continue;
       c.fillRect(this.px(x) - cw / 2, this.py(y) - cw / 2, cw, cw);
     }
+    // OS-style symbols: pointed trees for coniferous woods, round ones for broadleaf
     c.fillStyle = COLOURS.tree;
     const tr = Math.max(1.6, s / 380);
     for (let j = 0; j < N; j += 4) for (let i = (j / 4) % 2 ? 2 : 0; i < N; i += 4) {
-      if (!t.woods[j * N + i]) continue;
+      const kind = t.woods[j * N + i];
+      if (!kind) continue;
       const X = this.px(i * CELL), Y = this.py(j * CELL);
       if (X < 0 || Y < 0 || X > s || Y > s) continue;
-      c.beginPath(); c.arc(X, Y - tr * 0.6, tr, 0, Math.PI * 2); c.fill();
+      if (kind === 1) {
+        c.beginPath(); c.moveTo(X, Y - tr * 2); c.lineTo(X + tr, Y); c.lineTo(X - tr, Y); c.closePath(); c.fill();
+      } else {
+        c.beginPath(); c.arc(X, Y - tr * 0.6, tr, 0, Math.PI * 2); c.fill();
+      }
       c.fillRect(X - tr * 0.18, Y, tr * 0.36, tr * 1.1);
     }
 

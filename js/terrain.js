@@ -229,7 +229,8 @@ function computeWoods(t, rng, threshold) {
     const gx = (t.h[k + 1] - t.h[k - 1]) / (2 * CELL), gy = (t.h[k + N] - t.h[k - N]) / (2 * CELL);
     if (Math.hypot(gx, gy) > 0.3 || t.streams.isStream[k]) continue;
     const n = noise(i / 22 + off, j / 22) * 0.7 + noise(i / 7, j / 7 + off) * 0.3;
-    if (n > threshold) wood[k] = 1;
+    // 1 = coniferous, 2 = broadleaf: whole woods tend to be one kind, like plantations
+    if (n > threshold) wood[k] = noise(i / 45 + 50, j / 45 + off) > 0 ? 1 : 2;
   }
   return wood;
 }
@@ -237,7 +238,7 @@ function computeWoods(t, rng, threshold) {
 export function isWood(t, x, y) {
   const i = Math.round(x / CELL), j = Math.round(y / CELL);
   if (i < 0 || j < 0 || i >= N || j >= N) return false;
-  return t.woods[j * N + i] === 1;
+  return t.woods[j * N + i] > 0;
 }
 
 // ---------- Contours by marching squares over the map area ----------
