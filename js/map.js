@@ -25,6 +25,7 @@ export class MapView {
     this.reveal = false;
     this.selected = null;
     this.viewing = null;
+    this.sightLines = null; // { from: pin, hills: [...] } drawn after an answer
   }
 
   setTerrain(t) {
@@ -35,7 +36,7 @@ export class MapView {
     this.base = null; // cached drawing of the map without pins
   }
 
-  setPins(pins) { this.pins = pins; this.reveal = false; this.selected = null; this.viewing = null; this.draw(); }
+  setPins(pins) { this.pins = pins; this.reveal = false; this.selected = null; this.viewing = null; this.sightLines = null; this.draw(); }
 
   resize() {
     const r = this.canvas.parentElement.getBoundingClientRect();
@@ -211,6 +212,20 @@ export class MapView {
     c.drawImage(this.base, 0, 0);
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const s = this.size;
+    if (this.sightLines) {
+      const f = this.sightLines.from;
+      c.save();
+      c.setLineDash([8, 6]); c.lineWidth = Math.max(2, s / 350); c.strokeStyle = '#1d1d1b';
+      for (const h of this.sightLines.hills) {
+        c.beginPath(); c.moveTo(this.px(f.x), this.py(f.y)); c.lineTo(this.px(h.x), this.py(h.y)); c.stroke();
+      }
+      c.setLineDash([]);
+      for (const h of this.sightLines.hills) {
+        c.beginPath(); c.arc(this.px(h.x), this.py(h.y), s / 30, 0, Math.PI * 2);
+        c.lineWidth = Math.max(3, s / 220); c.strokeStyle = '#1e8f3c'; c.stroke();
+      }
+      c.restore();
+    }
     for (const p of this.pins) {
       const x = this.px(p.x), y = this.py(p.y), a = (p.heading * Math.PI) / 180;
       const col = this.pinColour(p);

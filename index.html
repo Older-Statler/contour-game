@@ -26,8 +26,14 @@
     </section>
   </main>
   <footer>
-    <p id="feedback" class="feedback"></p>
-    <button id="next" type="button" hidden>Next round ▶</button>
+    <div class="messages">
+      <p id="feedback" class="feedback"></p>
+      <p id="explain" class="explain"></p>
+    </div>
+    <div class="actions">
+      <button id="clue" type="button">Give a clue</button>
+      <button id="next" type="button" hidden>Next round ▶</button>
+    </div>
   </footer>
   <script type="module" src="js/game.js"></script>
 </body>

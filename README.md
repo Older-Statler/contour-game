@@ -11,12 +11,16 @@ Designed for a laptop on a projector. It runs fully offline: no internet needed 
 - **Next round** (or Enter) gives a new view on the same landscape. **New landscape** makes a fresh map.
 - Each landscape has a name such as `fox-7731`, shown at the top and in the address (`#seed=fox-7731`). Share or bookmark it to replay the same landscape.
 
+- **Give a clue** (or **H**) reveals one clue at a time before anyone answers: uphill or downhill, how steep, which hill is in view, where the woods are, and which way you face.
+- After an answer, the game explains why: what you'd see from the pin you picked, and what to look for from the right one. Dashed lines on the map show the hills you can see from the pin.
+
 Scoring: 2 points for the correct pin, 1 for the nearly-right pin.
 
 ## How it works
 
 - `js/terrain.js` generates hills, spurs, valleys, streams and woods from the seed, traces contours (10 m interval, every 50 m thicker and labelled with the top of the number facing uphill, as on OS maps) and works out what can be seen from a spot.
 - `js/rounds.js` picks the correct viewpoint (standing a little above the ground in front, looking across at hills a few hundred metres away), a nearly-right pin close by facing a similar way, and two wrong pins whose skylines clearly differ.
+- `js/explain.js` works out what each pin would see (slope, contour spacing, hills in view, valleys, woods) and turns it into the feedback and clue sentences.
 - `js/map.js` draws the map. The style imitates OS Explorer maps; it uses no OS data or branding.
 - `js/view3d.js` draws the 3D view with three.js (vendored in `vendor/`, MIT licence).
 

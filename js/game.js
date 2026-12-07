@@ -5,6 +5,7 @@ import { makeRound } from './rounds.js';
 import { MapView } from './map.js';
 import { LandscapeView } from './view3d.js';
 import { randomSeed } from './rng.js';
+import { describe, explainCorrect, explainDifference, clues } from './explain.js';
 
 const $ = (id) => document.getElementById(id);
 const map = new MapView($('map'));
@@ -36,6 +37,11 @@ function newRound() {
   const r = makeRound(map.terrain, state.round);
   state.pins = r.pins;
   state.correct = r.correct;
+  state.facts = new Map(r.pins.map((p) => [p, describe(map.terrain, p, map.peaks)]));
+  state.clues = clues(state.facts.get(r.correct));
+  state.cluesShown = 0;
+  $('clue').hidden = false;
+  $('clue').textContent = 'Give a clue';
   map.setPins(r.pins);
   view.showFrom(r.correct);
   $('view-label').textContent = 'The view you need to find';
@@ -43,10 +49,18 @@ function newRound() {
   $('next').hidden = true;
 }
 
-function setFeedback(text, kind) {
+function setFeedback(text, kind, explain = '') {
   const el = $('feedback');
   el.textContent = text;
   el.className = 'feedback ' + kind;
+  $('explain').textContent = explain;
+}
+
+function giveClue() {
+  if (state.answered || state.cluesShown >= state.clues.length) return;
+  state.cluesShown += 1;
+  $('explain').textContent = state.clues.slice(0, state.cluesShown).map((c, i) => `Clue ${i + 1}: ${c}`).join('  ');
+  $('clue').textContent = state.cluesShown < state.clues.length ? 'Another clue' : 'No more clues';
 }
 
 function answer(pin) {
@@ -56,14 +70,20 @@ function answer(pin) {
   map.selected = pin;
   map.viewing = state.correct;
   const c = state.correct.label;
+  const cf = state.facts.get(state.correct);
+  const why = explainCorrect(cf);
+  map.sightLines = { from: state.correct, hills: cf.hills };
+  $('clue').hidden = true;
   if (pin.kind === 'correct') {
     state.score += 2;
-    setFeedback(`Correct! Pin ${c} is the spot. +2 points`, 'good');
+    setFeedback(`Correct! Pin ${c} is the spot. +2 points`, 'good', why);
   } else if (pin.kind === 'near') {
     state.score += 1;
-    setFeedback(`Close. Pin ${pin.label} is nearby and facing a similar way, but the view would be different. The answer was pin ${c}. +1 point`, 'near');
+    setFeedback(`Close! The answer was pin ${c}. +1 point`, 'near',
+      `${explainDifference(state.facts.get(pin), cf)} ${why}`);
   } else {
-    setFeedback(`Not this time. The answer was pin ${c}. Click any pin to see the view from there and compare.`, 'bad');
+    setFeedback(`Not this time. The answer was pin ${c}.`, 'bad',
+      `${explainDifference(state.facts.get(pin), cf)} ${why}`);
   }
   $('score').textContent = `${state.score} pts from ${state.played} round${state.played === 1 ? '' : 's'}`;
   map.draw();
@@ -76,6 +96,12 @@ function showViewFrom(pin) {
   view.showFrom(pin);
   const what = pin.kind === 'correct' ? 'the correct view' : pin.kind === 'near' ? 'nearly right' : 'wrong';
   $('view-label').textContent = `View from pin ${pin.label} (${what})`;
+  const f = state.facts.get(pin);
+  map.sightLines = { from: pin, hills: f.hills };
+  map.draw();
+  $('explain').textContent = pin.kind === 'correct'
+    ? explainCorrect(f)
+    : explainDifference(f, state.facts.get(state.correct));
 }
 
 $('map').addEventListener('click', (e) => {
@@ -88,9 +114,11 @@ $('map').addEventListener('mousemove', (e) => {
   $('map').style.cursor = map.pinAt(e.clientX, e.clientY) ? 'pointer' : 'default';
 });
 $('next').addEventListener('click', newRound);
+$('clue').addEventListener('click', giveClue);
 $('new-land').addEventListener('click', () => newLandscape());
 document.addEventListener('keydown', (e) => {
   const k = e.key.toUpperCase();
+  if (k === 'H') { giveClue(); return; }
   if (!state.answered && 'ABCD'.includes(k) && k.length === 1) {
     const pin = state.pins.find((p) => p.label === k);
     if (pin) answer(pin);

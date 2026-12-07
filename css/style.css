@@ -43,9 +43,13 @@ main {
 }
 footer {
   display: flex; align-items: center; justify-content: space-between; gap: 1em;
-  padding: 0.5em 1em 0.8em; min-height: 3.4em;
+  padding: 0.5em 1em 0.8em; min-height: 5.2em;
 }
-.feedback { margin: 0; font-size: 1.15em; font-weight: 600; }
+.messages { min-width: 0; }
+.feedback { margin: 0; font-size: 1.15em; font-weight: 700; }
+.explain { margin: 0.25em 0 0; font-size: 1.02em; line-height: 1.35; }
+.explain:empty { display: none; }
+.actions { display: flex; gap: 0.6em; flex-shrink: 0; }
 .feedback.good { color: var(--good); }
 .feedback.near { color: var(--near); }
 .feedback.bad { color: var(--bad); }
