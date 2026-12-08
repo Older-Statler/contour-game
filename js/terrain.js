@@ -78,18 +78,58 @@ function buildFeatures(form, rand, inner, rng, busy) {
       f.push({ cx: near(200), cy: near(200), amp: rand(170, 230), sx: rand(650, 800), sxBack: rand(130, 180), sy: rand(450, 600), rot });
       break;
     }
-    case 'crags': { // a hill with a band of crags, plus a lake in a hollow
-      const cx = near(250), cy = near(250), amp = rand(140, 190), sx = rand(380, 480);
-      f.push({ cx, cy, amp, sx, sy: sx * rand(0.75, 1), rot: rand(0, Math.PI) });
-      const n = 1 + Math.floor(rng() * 2);
-      for (let i = 0; i < n; i++) {
-        const ang = rand(0, Math.PI * 2), d = sx * rand(0.5, 0.8);
-        // the cliff runs around the hill, high side towards the summit
-        f.push({ type: 'step', cx: cx + Math.cos(ang) * d, cy: cy + Math.sin(ang) * d, rot: ang + Math.PI / 2,
-          amp: rand(40, 65), width: rand(6, 9), len: rand(220, 380) });
+    case 'crags': { // crags and a lake, in one of several layouts so each map is different
+      const lake = (x, y, r = rand(150, 220)) => f.push({ type: 'lake', cx: x, cy: y, r, amp: 0, sx: 0, sy: 0, rot: 0 });
+      // a crag at (x, y) whose high side faces direction `up` (radians)
+      const crag = (x, y, up, len = rand(220, 380), amp = rand(40, 65)) =>
+        f.push({ type: 'step', cx: x, cy: y, rot: up - Math.PI / 2, amp, width: rand(6, 9), len });
+      const layout = Math.floor(rng() * 4);
+      if (layout === 0) { // a hill ringed by a band of crags, lake out on the low ground
+        const cx = near(250), cy = near(250), amp = rand(140, 190), sx = rand(380, 480);
+        f.push({ cx, cy, amp, sx, sy: sx * rand(0.75, 1), rot: rand(0, Math.PI) });
+        const n = 1 + Math.floor(rng() * 2);
+        for (let i = 0; i < n; i++) {
+          const ang = rand(0, Math.PI * 2), d = sx * rand(0.5, 0.8);
+          crag(cx + Math.cos(ang) * d, cy + Math.sin(ang) * d, ang + Math.PI);
+        }
+        const la = rand(0, Math.PI * 2), ld = rand(770, 990);
+        lake(C + Math.cos(la) * ld, C + Math.sin(la) * ld);
+      } else if (layout === 1) { // an escarpment: one long crag edge, gentle slope behind, lake below the edge
+        const up = rand(0, Math.PI * 2), ex = near(200), ey = near(200);
+        // built from three overlapping pieces at slightly different angles, so the edge bends like a real one
+        const amp = rand(55, 80);
+        for (const k of [-1, 0, 1]) {
+          const along = up + Math.PI / 2, d = k * rand(380, 460), bend = up + rand(-0.35, 0.35);
+          const push = rand(-60, 60);
+          crag(ex + Math.cos(along) * d + Math.cos(up) * push, ey + Math.sin(along) * d + Math.sin(up) * push, bend, rand(260, 320), amp * rand(0.8, 1.0));
+        }
+        f.push({ cx: ex + Math.cos(up) * 650, cy: ey + Math.sin(up) * 650, amp: rand(60, 100), sx: rand(900, 1200), sy: rand(500, 700), rot: up + Math.PI / 2 });
+        const side = rand(-350, 350), off = rand(420, 600);
+        lake(ex - Math.cos(up) * off - Math.sin(up) * side, ey - Math.sin(up) * off + Math.cos(up) * side);
+      } else if (layout === 2) { // a corrie: a mountain with a hollow cut into one side, crags all round it and a tarn inside
+        const cx = near(200), cy = near(200), amp = rand(170, 220), sx = rand(520, 640);
+        f.push({ cx, cy, amp, sx, sy: sx * rand(0.8, 1), rot: rand(0, Math.PI) });
+        const out = rand(0, Math.PI * 2), hd = sx * rand(0.55, 0.7);
+        const hx = cx + Math.cos(out) * hd, hy = cy + Math.sin(out) * hd;
+        f.push({ cx: hx, cy: hy, amp: -amp * rand(0.45, 0.6), sx: rand(300, 380), sy: rand(260, 330), rot: out });
+        for (const turn of [-1.4, -0.45, 0.45, 1.4]) { // crags around the back of the hollow, high side away from it
+          if (rng() < 0.2) continue;
+          const a2 = out + Math.PI + turn, r2 = rand(230, 290);
+          crag(hx + Math.cos(a2) * r2, hy + Math.sin(a2) * r2, a2, rand(150, 230), rand(35, 55));
+        }
+        lake(hx + Math.cos(out) * 60, hy + Math.sin(out) * 60, rand(130, 170));
+      } else { // two hills, one craggy, with a lake in the low ground between them
+        const ang = rand(0, Math.PI * 2), gap = rand(650, 850);
+        const ax = C + Math.cos(ang) * gap / 2 + rand(-150, 150), ay = C + Math.sin(ang) * gap / 2 + rand(-150, 150);
+        const bx = C - Math.cos(ang) * gap / 2 + rand(-150, 150), by = C - Math.sin(ang) * gap / 2 + rand(-150, 150);
+        const sa = rand(340, 440);
+        f.push({ cx: ax, cy: ay, amp: rand(150, 200), sx: sa, sy: sa * rand(0.7, 1), rot: rand(0, Math.PI) });
+        f.push({ cx: bx, cy: by, amp: rand(90, 140), sx: rand(320, 420), sy: rand(250, 350), rot: rand(0, Math.PI) });
+        const ca = ang + rand(-1.2, 1.2), d = sa * rand(0.5, 0.7);
+        crag(ax + Math.cos(ca) * d, ay + Math.sin(ca) * d, ca + Math.PI);
+        const perp = ang + Math.PI / 2, sd = rand(250, 400) * (rng() < 0.5 ? 1 : -1);
+        lake((ax + bx) / 2 + Math.cos(perp) * sd, (ay + by) / 2 + Math.sin(perp) * sd);
       }
-      const la = rand(0, Math.PI * 2), ld = rand(850, 1100);
-      f.push({ type: 'lake', cx: C + Math.cos(la) * ld * 0.9, cy: C + Math.sin(la) * ld * 0.9, r: rand(150, 220), amp: 0, sx: 0, sy: 0, rot: 0 });
       break;
     }
     default: { // mixed: several hills, spurs and valleys

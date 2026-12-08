@@ -16,6 +16,15 @@ const COLOURS = {
 };
 const PIN_COLOURS = { correct: '#1e8f3c', near: '#e39b14', wrong: '#c8322b', neutral: '#6a2c91' };
 
+const nearLake = (t, x, y) => {
+  const ci = Math.round(x / CELL), cj = Math.round(y / CELL);
+  for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) {
+    const i = ci + a, j = cj + b;
+    if (i >= 0 && j >= 0 && i < N && j < N && t.lake[j * N + i]) return true;
+  }
+  return false;
+};
+
 export class MapView {
   constructor(canvas) {
     this.canvas = canvas;
@@ -32,7 +41,7 @@ export class MapView {
     this.terrain = t;
     this.contours = traceContours(t);
     // keep spot heights clear of the scale bar in the bottom-left corner
-    this.peaks = findPeaks(t, 8).filter((p) => !(p.x < MAP_MIN + 1800 && p.y < MAP_MIN + 280) && !(t.lake && t.lake[Math.round(p.y / CELL) * N + Math.round(p.x / CELL)])).slice(0, 5);
+    this.peaks = findPeaks(t, 8).filter((p) => !(p.x < MAP_MIN + 1800 && p.y < MAP_MIN + 280) && !(t.lake && nearLake(t, p.x, p.y))).slice(0, 5);
     this.base = null; // cached drawing of the map without pins
   }
 
