@@ -32,7 +32,7 @@ export class MapView {
     this.terrain = t;
     this.contours = traceContours(t);
     // keep spot heights clear of the scale bar in the bottom-left corner
-    this.peaks = findPeaks(t, 8).filter((p) => !(p.x < MAP_MIN + 1800 && p.y < MAP_MIN + 280)).slice(0, 5);
+    this.peaks = findPeaks(t, 8).filter((p) => !(p.x < MAP_MIN + 1800 && p.y < MAP_MIN + 280) && !(t.lake && t.lake[Math.round(p.y / CELL) * N + Math.round(p.x / CELL)])).slice(0, 5);
     this.base = null; // cached drawing of the map without pins
   }
 
@@ -88,6 +88,35 @@ export class MapView {
       c.fillRect(X - tr * 0.18, Y, tr * 0.36, tr * 1.1);
     }
 
+    // lakes: OS blue with a darker shoreline
+    if (t.lakeLevel !== undefined) {
+      c.fillStyle = '#a9d3f2';
+      const lr = CELL * k * 0.78;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+        if (!t.lake[j * N + i]) continue;
+        c.beginPath(); c.arc(this.px(i * CELL), this.py(j * CELL), lr, 0, Math.PI * 2); c.fill();
+      }
+      c.strokeStyle = COLOURS.water; c.lineWidth = Math.max(1.2, s / 600);
+      c.beginPath();
+      // shoreline traced through the ground height just above the water, so it is smooth
+      const lv = t.lakeLevel + 0.6, H = t.h;
+      const near = (i, j) => t.lake[j * N + i] || t.lake[j * N + i + 1] || t.lake[(j + 1) * N + i] || t.lake[(j + 1) * N + i + 1];
+      for (let j = 1; j < N - 2; j++) for (let i = 1; i < N - 2; i++) {
+        if (!near(i, j) && !near(i - 1, j) && !near(i + 1, j) && !near(i, j - 1) && !near(i, j + 1)) continue;
+        const v = [H[j * N + i], H[j * N + i + 1], H[(j + 1) * N + i + 1], H[(j + 1) * N + i]];
+        const corners = [[0, 0], [1, 0], [1, 1], [0, 1]];
+        const pts = [];
+        for (let e = 0; e < 4; e++) {
+          const a = v[e], b = v[(e + 1) % 4];
+          if ((a < lv) === (b < lv)) continue;
+          const f = (lv - a) / (b - a), p = corners[e], q = corners[(e + 1) % 4];
+          pts.push([this.px((i + p[0] + (q[0] - p[0]) * f) * CELL), this.py((j + p[1] + (q[1] - p[1]) * f) * CELL)]);
+        }
+        for (let m = 0; m + 1 < pts.length; m += 2) { c.moveTo(pts[m][0], pts[m][1]); c.lineTo(pts[m + 1][0], pts[m + 1][1]); }
+      }
+      c.stroke();
+    }
+
     // streams
     c.strokeStyle = COLOURS.water; c.lineCap = 'round';
     for (const g of this.terrain.streams.segs) {
@@ -103,11 +132,13 @@ export class MapView {
       c.beginPath();
       const g = L.segs;
       for (let i = 0; i < g.length; i += 4) {
+        if (this.underCliff((g[i] + g[i + 2]) / 2, (g[i + 1] + g[i + 3]) / 2)) continue;
         c.moveTo(this.px(g[i]), this.py(g[i + 1]));
         c.lineTo(this.px(g[i + 2]), this.py(g[i + 3]));
       }
       c.stroke();
     }
+    this.drawCliffs(c, k, s);
     this.drawContourLabels(c, k);
 
     // grid: 1 km squares with made-up grid numbers
@@ -219,6 +250,61 @@ export class MapView {
   pinColour(p) {
     if (!this.reveal) return PIN_COLOURS.neutral;
     return PIN_COLOURS[p.kind];
+  }
+
+  underCliff(x, y) {
+    const t = this.terrain;
+    if (!t.cliff) return false;
+    const i = Math.round(x / CELL), j = Math.round(y / CELL);
+    return i >= 0 && j >= 0 && i < N && j < N && t.cliff[j * N + i] === 1;
+  }
+
+  // OS-style cliff: a black line along the top edge with ticks hanging down the drop
+  drawCliffs(c, k, s) {
+    const t = this.terrain, C = t.cliff;
+    if (!C) return;
+    const H = t.h;
+    const isC = (i, j) => i > 0 && j > 0 && i < N - 1 && j < N - 1 && C[j * N + i] === 1;
+    const down = (i, j) => {
+      const kk = j * N + i, gx = H[kk + 1] - H[kk - 1], gy = H[kk + N] - H[kk - N], g = Math.hypot(gx, gy) || 1;
+      return [-gx / g, -gy / g];
+    };
+    const top = [];
+    for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+      if (!isC(i, j)) continue;
+      const x = i * CELL, y = j * CELL;
+      if (x < MAP_MIN || x > MAP_MAX || y < MAP_MIN || y > MAP_MAX) continue;
+      const [dx, dy] = down(i, j);
+      if (isC(Math.round(i - dx), Math.round(j - dy))) continue; // not the top edge
+      // how far the drop runs downhill
+      let n = 1;
+      while (n < 8 && isC(Math.round(i + dx * n), Math.round(j + dy * n))) n++;
+      top.push({ i, j, x, y, dx, dy, n });
+    }
+    c.save();
+    c.strokeStyle = '#1a1a1a'; c.lineCap = 'round';
+    c.lineWidth = Math.max(1.4, s / 520);
+    c.beginPath();
+    const key = new Map(top.map((p) => [p.j * N + p.i, p]));
+    for (const p of top) {
+      for (const [a, b] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
+        const q = key.get((p.j + b) * N + p.i + a);
+        if (q) { c.moveTo(this.px(p.x), this.py(p.y)); c.lineTo(this.px(q.x), this.py(q.y)); }
+      }
+    }
+    c.stroke();
+    c.lineWidth = Math.max(0.9, s / 900);
+    c.beginPath();
+    for (const p of top) {
+      const len = Math.min(p.n + 0.5, 4) * CELL;
+      for (const off of [0, 0.5]) {
+        const ox = -p.dy * off * CELL, oy = p.dx * off * CELL;
+        c.moveTo(this.px(p.x + ox), this.py(p.y + oy));
+        c.lineTo(this.px(p.x + ox + p.dx * len), this.py(p.y + oy + p.dy * len));
+      }
+    }
+    c.stroke();
+    c.restore();
   }
 
   draw() {

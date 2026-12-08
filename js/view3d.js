@@ -246,8 +246,13 @@ export class LandscapeView {
     this.terrain = t;
     if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); }
     const H = new Float32Array(M * M);
-    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) H[j * M + i] = smoothHeight(t, i * FINE, j * FINE);
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      H[j * M + i] = smoothHeight(t, i * FINE, j * FINE);
+      // lake bed sits a little below the water surface
+      if (t.lake && t.lake[Math.round(j / UP) * N + Math.round(i / UP)]) H[j * M + i] = Math.min(H[j * M + i], t.lakeLevel - 1.5);
+    }
     this.H = H;
+    this.addWater(t);
 
     const pos = new Float32Array(M * M * 3), col = new Float32Array(M * M * 3), uv = new Float32Array(M * M * 2);
     const patches = makeNoise('fields:' + t.seed), moor = makeNoise('moor:' + t.seed);
@@ -317,6 +322,37 @@ export class LandscapeView {
         this.labelSpots.push({ x: (L.segs[i] + L.segs[i + 2]) / 2, y: (L.segs[i + 1] + L.segs[i + 3]) / 2, h: L.level });
       }
     }
+  }
+
+  addWater(t) {
+    if (this.water) { this.scene.remove(this.water); this.water.geometry.dispose(); this.water = null; }
+    if (t.lakeLevel === undefined) return;
+    // water only over the lake basin: quads of the fine mesh near lake cells, so it never shows past the shore
+    const H = this.H, L = t.lakeLevel - 0.2;
+    const near = (i, j) => {
+      const ci = Math.round(i / UP), cj = Math.round(j / UP);
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+        const ii = ci + a, jj = cj + b;
+        if (ii >= 0 && jj >= 0 && ii < N && jj < N && t.lake[jj * N + ii]) return true;
+      }
+      return false;
+    };
+    const verts = [];
+    for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) {
+      const lowest = Math.min(H[j * M + i], H[j * M + i + 1], H[(j + 1) * M + i], H[(j + 1) * M + i + 1]);
+      if (lowest > L || !near(i, j)) continue;
+      const xa = i * FINE, xb = (i + 1) * FINE, za = -j * FINE, zb = -(j + 1) * FINE;
+      verts.push(xa, L, za, xb, L, za, xb, L, zb, xa, L, za, xb, L, zb, xa, L, zb);
+    }
+    if (!verts.length) return;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x3f6f9a, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.92 });
+    const w = new THREE.Mesh(geo, mat);
+    w.receiveShadow = true;
+    this.water = w;
+    this.scene.add(w);
   }
 
   groundAt(x, y) {
@@ -456,6 +492,24 @@ export class LandscapeView {
     if (ch > sh) { ch = sh; cw = sh * ta; }
     g.drawImage(this.canvas, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, target.width, target.height);
     this.contourStrength.value = was;
+  }
+
+  // A print-quality picture of the view from a pin, without contours or labels.
+  capture(pin, w, h) {
+    const was = this.contourStrength.value, dpr = this.renderer.getPixelRatio(), prev = this.pin;
+    this.contourStrength.value = 0;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.fov = (2 * Math.atan(Math.tan((FOV * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI;
+    this.camera.updateProjectionMatrix();
+    this.showFrom(pin, false);
+    const url = this.canvas.toDataURL('image/jpeg', 0.88);
+    this.contourStrength.value = was;
+    this.renderer.setPixelRatio(dpr);
+    this.resize();
+    if (prev) this.showFrom(prev);
+    return url;
   }
 
   render() { if (this.mesh) this.renderer.render(this.scene, this.camera); }

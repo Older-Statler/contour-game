@@ -8,6 +8,7 @@ import { randomSeed } from './rng.js';
 import { describe, explainCorrect, explainDifference, clues, compassWord } from './explain.js';
 import { TRACKS, ROUNDS_PER_LEVEL, levelsFor, parseLevel } from './levels.js';
 import { Teams } from './teams.js';
+import { buildWorksheet } from './worksheet.js';
 
 const $ = (id) => document.getElementById(id);
 const map = new MapView($('map'));
@@ -347,6 +348,23 @@ $('map').addEventListener('mousemove', (e) => {
   $('map').style.cursor = map.pinAt(e.clientX, e.clientY) ? 'pointer' : 'default';
 });
 $('next').addEventListener('click', next);
+$('print-ws').addEventListener('click', () => {
+  const b = $('print-ws');
+  b.disabled = true; b.textContent = 'Making worksheet…';
+  // let the button text paint before the heavy drawing
+  setTimeout(() => {
+    try {
+      buildWorksheet($('worksheet'), {
+        terrain: map.terrain, contours: map.contours, peaks: map.peaks, view,
+        track: state.track, level: currentLevel(), levelNumber: state.level, seed: state.seed,
+      });
+      const imgs = [...$('worksheet').querySelectorAll('img')];
+      Promise.all(imgs.map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; })))).then(() => window.print());
+    } finally {
+      b.disabled = false; b.textContent = 'Print worksheet';
+    }
+  }, 30);
+});
 $('clue').addEventListener('click', giveClue);
 $('contours').addEventListener('click', () => setContours(!state.contours));
 $('new-land').addEventListener('click', () => startLevel(state.track, state.level));

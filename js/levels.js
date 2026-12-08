@@ -26,6 +26,11 @@ const LESSONS = {
     lesson: 'Contours close together mean steep ground. Contours far apart mean a gentle slope. A hill can be steep on one side and gentle on the other.',
     tip: 'Bunched contours = steep. Spread out = gentle.',
   },
+  crags: {
+    name: 'Cliffs, crags and lakes',
+    lesson: 'A cliff or crag is drawn as a black line with short ticks hanging down the drop. The contours squeeze together, or vanish under the cliff. Lakes are blue: the shore is level, so contours run around a lake, never across it.',
+    tip: 'Black ticks point down the cliff. Contours go round lakes.',
+  },
   mixed: {
     name: 'Put it all together',
     lesson: 'Now everything at once: hills, valleys, spurs and saddles. Start with the big shapes, then check the details: steep or gentle, uphill or downhill, woods and streams.',
@@ -33,7 +38,7 @@ const LESSONS = {
   },
 };
 
-const ORDER = ['hill', 'valley', 'spur', 'saddle', 'steep', 'mixed'];
+const ORDER = ['hill', 'valley', 'spur', 'saddle', 'steep', 'crags', 'mixed'];
 
 export const TRACKS = {
   scouts: {

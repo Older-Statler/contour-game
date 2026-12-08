@@ -8,7 +8,7 @@ Designed for a laptop on a projector. It runs fully offline: no internet needed 
 
 Pick a mode at the top: **Find pin** (see the view, pick the pin on the map), **Find view** (one marked pin on the map, pick which of four views you'd see from it), or **Grid ref** (no pins: you're given a 6-figure grid reference and a direction, and pick the view). Find view trains reading the map into a picture of the ground; Grid ref adds grid references. Every answer also gives the correct pin's grid reference, and the map edges have 100 m ticks for counting tenths.
 
-Pick a track: **Scouts** (ages 10 to 14) or **Explorers** (14 to 18). Each track has six levels, each teaching one landform before testing it: a single hill, valleys, spurs, saddles, steep and gentle slopes, then everything together. A level is 5 rounds on one landscape, then shows a score and moves on.
+Pick a track: **Scouts** (ages 10 to 14) or **Explorers** (14 to 18). Each track has seven levels, each teaching one landform before testing it: a single hill, valleys, spurs, saddles, steep and gentle slopes, cliffs, crags and lakes (OS-style black cliff lines with ticks hanging down the drop, blue lakes that contours run around), then everything together. A level is 5 rounds on one landscape, then shows a score and moves on.
 
 Explorers get harder rounds: pins have no arrows and the direction is given as a compass bearing (all four pins face that bearing, so they must orient the map), the nearly-right and wrong pins look more like the real view, the ground is busier, there are fewer woods to use as landmarks, and fewer contours are labelled.
 
@@ -21,6 +21,10 @@ Explorers get harder rounds: pins have no arrows and the direction is given as a
 
 - **Give a clue** (or **H**) reveals one clue at a time before anyone answers: uphill or downhill, how steep, which hill is in view, where the woods are, and which way you face.
 - After an answer, the game explains why: what you'd see from the pin you picked, and what to look for from the right one. Dashed lines on the map show the hills you can see from the pin.
+
+### Printable worksheet
+
+**Print worksheet** (next to the landscape name above the map) makes a worksheet for the current track, level and landscape: four "find the pin" questions, one per A4 page, each with the view, the map with four pins (Explorers get a bearing instead of arrows), tick boxes for the pin and a space for its grid reference. The last page is an answer key for leaders with the right pin, its grid reference, the nearly-right pin and what to look for. In the print dialog choose **Save as PDF** to keep a copy. The same landscape always gives the same worksheet.
 
 ### Troop scores
 
@@ -37,6 +41,7 @@ Scoring: 2 points for the correct pin, 1 for the nearly-right pin.
 - `js/rounds.js` picks the correct viewpoint (standing a little above the ground in front, looking across at hills a few hundred metres away), a nearly-right pin close by facing a similar way, and two wrong pins whose skylines clearly differ.
 - `js/explain.js` works out what each pin would see (slope, contour spacing, hills in view, valleys, woods) and turns it into the feedback and clue sentences.
 - `js/levels.js` holds the tracks, levels and lesson text. Edit the wording there.
+- `js/worksheet.js` builds the printable worksheet pages (shown only when printing).
 - `js/teams.js` keeps the patrols, turns and scores in local storage.
 - `js/map.js` draws the map. The style imitates OS Explorer maps; it uses no OS data or branding.
 - `js/view3d.js` draws the 3D view with three.js (vendored in `vendor/`, MIT licence): a 10 m mesh smoothed from the height grid, sun shadows, darker hollows and lighter ridges, field and moorland colours, conifer and broadleaf trees matching the map symbols, and a hazy ring of distant hills beyond the map.

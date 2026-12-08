@@ -132,3 +132,33 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
 .board tr.top td { background: #fbf3d6; }
 .levelboard { margin: 0.4em 0 0.6em; padding: 0; list-style: none; }
 .levelboard li { font-weight: 600; }
+
+/* ---------- printable worksheet ---------- */
+.link-btn { font-size: 0.75em; padding: 0.15em 0.6em; margin-left: 0.4em; vertical-align: middle; }
+#worksheet { display: none; }
+@page { size: A4 portrait; margin: 11mm; }
+@media print {
+  body > *:not(#worksheet) { display: none !important; }
+  html, body { background: #fff; height: auto; overflow: visible; }
+  body { display: block; font-size: 11pt; color: #111; }
+  #worksheet { display: block; }
+  .ws-page { height: 270mm; overflow: hidden; page-break-after: always; break-after: page; display: flex; flex-direction: column; gap: 2.2mm; }
+  .ws-page:last-child { page-break-after: auto; break-after: auto; }
+  .ws-head { background: none; display: flex; justify-content: space-between; border-bottom: 1.5pt solid #6a2c91; padding-bottom: 1.5mm; font-size: 9.5pt; color: #333; }
+  .ws-head b { color: #6a2c91; }
+  .ws-name { font-size: 10.5pt; }
+  .ws-page h2 { margin: 0; font-size: 14pt; color: #6a2c91; }
+  .ws-view { width: 100%; height: 92mm; object-fit: cover; border: 0.5pt solid #999; }
+  .ws-map { width: 122mm; height: 122mm; align-self: center; border: 0.5pt solid #999; }
+  .ws-q { margin: 0; font-size: 12.5pt; font-weight: 600; }
+  .ws-answer { display: flex; justify-content: space-between; font-size: 12pt; margin-top: 1mm; }
+  .ws-box { display: inline-block; width: 7mm; height: 7mm; line-height: 7mm; text-align: center; border: 1pt solid #333; border-radius: 1mm; margin-left: 1.5mm; font-weight: 700; }
+  .ws-line { display: inline-block; width: 70mm; border-bottom: 0.8pt solid #333; height: 5mm; vertical-align: bottom; }
+  .ws-line.short { width: 14mm; margin-left: 1.5mm; }
+  .ws-tip { margin: 0; font-size: 9pt; color: #555; }
+  .ws-key table { border-collapse: collapse; width: 100%; font-size: 10pt; }
+  .ws-key th, .ws-key td { border: 0.5pt solid #999; padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
+  .ws-key th { background: #f1eaf6; }
+  .ws-key td:nth-child(3) { white-space: nowrap; }
+  .ws-key p { margin: 0; }
+}

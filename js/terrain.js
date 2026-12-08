@@ -78,6 +78,20 @@ function buildFeatures(form, rand, inner, rng, busy) {
       f.push({ cx: near(200), cy: near(200), amp: rand(170, 230), sx: rand(650, 800), sxBack: rand(130, 180), sy: rand(450, 600), rot });
       break;
     }
+    case 'crags': { // a hill with a band of crags, plus a lake in a hollow
+      const cx = near(250), cy = near(250), amp = rand(140, 190), sx = rand(380, 480);
+      f.push({ cx, cy, amp, sx, sy: sx * rand(0.75, 1), rot: rand(0, Math.PI) });
+      const n = 1 + Math.floor(rng() * 2);
+      for (let i = 0; i < n; i++) {
+        const ang = rand(0, Math.PI * 2), d = sx * rand(0.5, 0.8);
+        // the cliff runs around the hill, high side towards the summit
+        f.push({ type: 'step', cx: cx + Math.cos(ang) * d, cy: cy + Math.sin(ang) * d, rot: ang + Math.PI / 2,
+          amp: rand(40, 65), width: rand(6, 9), len: rand(220, 380) });
+      }
+      const la = rand(0, Math.PI * 2), ld = rand(850, 1100);
+      f.push({ type: 'lake', cx: C + Math.cos(la) * ld * 0.9, cy: C + Math.sin(la) * ld * 0.9, r: rand(150, 220), amp: 0, sx: 0, sy: 0, rot: 0 });
+      break;
+    }
     default: { // mixed: several hills, spurs and valleys
       const nHills = (busy ? 3 : 2) + Math.floor(rng() * 3);
       for (let i = 0; i < nHills; i++) {
@@ -91,6 +105,8 @@ function buildFeatures(form, rand, inner, rng, busy) {
       for (let i = 0; i < nValleys; i++) valley(inner(500), inner(500), rand(0, Math.PI));
     }
   }
+  // lakes dig a hollow; the water is added after the heights are known
+  for (const q of f) if (q.type === 'lake') { q.sx = q.r * 1.25; q.sy = q.r * 0.8; q.rot = rand(0, Math.PI); }
   // a little background relief so simple lessons don't sit on a billiard table
   if (form !== 'mixed') {
     for (let i = 0; i < 3; i++) f.push({ cx: inner(0), cy: inner(0), amp: rand(10, 30), sx: rand(250, 450), sy: rand(200, 400), rot: rand(0, Math.PI) });
@@ -117,6 +133,11 @@ export function generateTerrain(seed, opts = {}) {
       for (const f of features) {
         const dx = x - f.cx, dy = y - f.cy;
         const u = dx * f.cos + dy * f.sin, v = -dx * f.sin + dy * f.cos;
+        if (f.type === 'lake') continue;
+        if (f.type === 'step') { // a crag: a sharp rise across v, fading out along u
+          h += f.amp / (1 + Math.exp(-v / f.width)) * Math.exp(-0.5 * (u * u) / (f.len * f.len));
+          continue;
+        }
         const sx = u < 0 && f.sxBack ? f.sxBack : f.sx; // sxBack makes one side steeper
         h += f.amp * Math.exp(-0.5 * ((u * u) / (sx * sx) + (v * v) / (f.sy * f.sy)));
       }
@@ -142,6 +163,9 @@ export function generateTerrain(seed, opts = {}) {
   }
 
   const t = { seed, h, base };
+  t.lake = new Uint8Array(N * N);
+  for (const f of features) if (f.type === 'lake') fillLake(t, f);
+  t.cliff = computeCliffs(t);
   t.streams = computeStreams(t);
   t.woods = computeWoods(t, rng, opts.woods ?? 0.42);
   return t;
@@ -210,13 +234,59 @@ function computeStreams(t) {
   const segs = [];
   const isStream = new Uint8Array(N * N);
   for (let k = 0; k < N * N; k++) {
-    if (acc[k] < threshold || down[k] < 0) continue;
+    if (acc[k] < threshold || down[k] < 0 || t.lake[k]) continue;
     if (filled[k] - h[k] > 0.3) continue; // inside a filled hollow: no clear channel
     isStream[k] = 1;
     const i = k % N, j = (k / N) | 0, d = down[k];
     segs.push({ x1: i * CELL, y1: j * CELL, x2: (d % N) * CELL, y2: ((d / N) | 0) * CELL, w: acc[k] / threshold });
   }
   return { segs, isStream };
+}
+
+// ---------- Lakes: fill the hollow with water to a level just below where it would spill ----------
+function fillLake(t, f) {
+  // an oval hollow: the water level sits just below the lowest point of the rim around it
+  const cs = Math.cos(f.rot), sn = Math.sin(f.rot);
+  const dist = (x, y) => {
+    const dx = x - f.cx, dy = y - f.cy;
+    const u = (dx * cs + dy * sn) / f.sx, v = (-dx * sn + dy * cs) / f.sy;
+    return Math.hypot(u, v);
+  };
+  const i0 = Math.max(1, Math.floor((f.cx - f.sx * 1.4) / CELL)), i1 = Math.min(N - 2, Math.ceil((f.cx + f.sx * 1.4) / CELL));
+  const j0 = Math.max(1, Math.floor((f.cy - f.sx * 1.4) / CELL)), j1 = Math.min(N - 2, Math.ceil((f.cy + f.sx * 1.4) / CELL));
+  let rim = Infinity;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const d = dist(i * CELL, j * CELL);
+    if (d >= 1.0 && d <= 1.3) rim = Math.min(rim, t.h[j * N + i]);
+  }
+  if (!isFinite(rim)) return;
+  let level = rim - 1.5;
+  if (level % CONTOUR_INTERVAL < 1.5 || level % CONTOUR_INTERVAL > 8.5) level -= 2.5;
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const k = j * N + i, d = dist(i * CELL, j * CELL);
+    if (d < 1.0) { t.h[k] = level; t.lake[k] = 1; }
+    else if (d < 1.3) t.h[k] = Math.max(t.h[k], level + 0.4 + (d - 1) * 10); // a gentle shore
+  }
+  t.lakeLevel = level;
+}
+
+// Crags and cliffs: ground steeper than about 45 degrees
+function computeCliffs(t) {
+  const cliff = new Uint8Array(N * N);
+  for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+    const k = j * N + i;
+    const gx = (t.h[k + 1] - t.h[k - 1]) / (2 * CELL), gy = (t.h[k + N] - t.h[k - N]) / (2 * CELL);
+    if (Math.hypot(gx, gy) > 0.95 && !t.lake[k]) cliff[k] = 1;
+  }
+  // the cut-in lake shore is not a crag: clear anything within a few cells of water
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    if (!t.lake[j * N + i]) continue;
+    for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) {
+      const ii = i + a, jj = j + b;
+      if (ii >= 0 && jj >= 0 && ii < N && jj < N) cliff[jj * N + ii] = 0;
+    }
+  }
+  return cliff;
 }
 
 // ---------- Woodland: a few blobs on gentler ground, as on a real map ----------
@@ -227,7 +297,7 @@ function computeWoods(t, rng, threshold) {
   for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
     const k = j * N + i;
     const gx = (t.h[k + 1] - t.h[k - 1]) / (2 * CELL), gy = (t.h[k + N] - t.h[k - N]) / (2 * CELL);
-    if (Math.hypot(gx, gy) > 0.3 || t.streams.isStream[k]) continue;
+    if (Math.hypot(gx, gy) > 0.3 || t.streams.isStream[k] || t.lake[k]) continue;
     const n = noise(i / 22 + off, j / 22) * 0.7 + noise(i / 7, j / 7 + off) * 0.3;
     // 1 = coniferous, 2 = broadleaf: whole woods tend to be one kind, like plantations
     if (n > threshold) wood[k] = noise(i / 45 + 50, j / 45 + off) > 0 ? 1 : 2;
