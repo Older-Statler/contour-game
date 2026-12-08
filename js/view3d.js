@@ -412,7 +412,9 @@ export class LandscapeView {
     return mat;
   }
 
-  setTerrain(t) {
+  // opts.loneTrees: put single oaks along the hedgerows (Explorers only)
+  setTerrain(t, opts = {}) {
+    this.opts = opts;
     this.terrain = t;
     if (this.mesh) { this.scene.remove(this.mesh); this.mesh.geometry.dispose(); }
     const H = new Float32Array(M * M);
@@ -685,8 +687,8 @@ export class LandscapeView {
       this.addProp(mesh, spots, radius, shadows);
     };
 
-    // hedgerow trees (the oak shapes from the woods)
-    const oaks = this._treeGeos[2];
+    // hedgerow trees (the oak shapes from the woods), on the Explorers track only
+    const oaks = this.opts.loneTrees ? this._treeGeos[2] : [];
     oaks.forEach((geo, v) => {
       scatter(geo, hedgeTrees.filter((_, n) => n % oaks.length === v).map(([x, y]) => [x, y, 12 + rng() * 8, 0.02]), 25, true);
     });
