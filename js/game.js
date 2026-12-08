@@ -410,3 +410,11 @@ window.addEventListener('hashchange', () => {
 
 const start = readUrl();
 startLevel(start.lv?.track || 'scouts', start.lv?.number || 1, start.seed);
+
+// Offline: save the game files in the browser so it still works with no internet.
+// Needs HTTPS with a trusted certificate (fine on github.io); elsewhere it quietly does nothing.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+    $('offline').hidden = false;
+  }).catch(() => {});
+}

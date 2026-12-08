@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Contour Challenge</title>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#6a2c91">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
 </head>
 <body>
   <header>
@@ -46,7 +50,7 @@
       </div>
     </section>
     <section class="panel map-panel">
-      <h2>The map <span class="seed">· landscape <b id="seed"></b></span> <button id="print-ws" class="link-btn" type="button" title="Print a worksheet for this landscape (choose Save as PDF to keep a copy)">Print worksheet</button></h2>
+      <h2>The map <span class="seed">· landscape <b id="seed"></b></span> <button id="print-ws" class="link-btn" type="button" title="Print a worksheet for this landscape (choose Save as PDF to keep a copy)">Print worksheet</button> <span id="offline" class="offline" hidden title="This game is saved in this browser and will work with no internet">✓ works offline</span></h2>
       <div class="map-wrap"><canvas id="map"></canvas></div>
     </section>
   </main>

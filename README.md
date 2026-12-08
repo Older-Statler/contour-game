@@ -26,6 +26,12 @@ Explorers get harder rounds: pins have no arrows and the direction is given as a
 
 **Print worksheet** (next to the landscape name above the map) makes a worksheet for the current track, level and landscape: four "find the pin" questions, one per A4 page, each with the view, the map with four pins (Explorers get a bearing instead of arrows), tick boxes for the pin and a space for its grid reference. The last page is an answer key for leaders with the right pin, its grid reference, the nearly-right pin and what to look for. In the print dialog choose **Save as PDF** to keep a copy. The same landscape always gives the same worksheet.
 
+### Offline
+
+Open the game once with internet (for example https://older-statler.github.io/contour-game/) and it saves itself in the browser; "✓ works offline" appears above the map. After that it loads and plays with no internet, e.g. in a scout hut. Chrome or Edge can also install it as an app (the install icon in the address bar), which opens it in its own window. Online it always fetches the latest version. Offline saving needs a trusted HTTPS certificate, so it works on github.io but not on the home server's self-signed address.
+
+Developers: when releasing, bump `VERSION` in `sw.js` and add any new files to its `FILES` list.
+
 ### Troop scores
 
 - **Teams** (top right): add your patrols. Adding the first one switches team play on; untick it to play without teams. Patrols take turns, one round each, and the game shows whose turn it is. Points go to that patrol.

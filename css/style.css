@@ -162,3 +162,4 @@ button.primary { background: var(--accent); color: #fff; border-color: var(--acc
   .ws-key td:nth-child(3) { white-space: nowrap; }
   .ws-key p { margin: 0; }
 }
+.offline { font-size: 0.7em; font-weight: 400; color: #1e8f3c; margin-left: 0.4em; }
