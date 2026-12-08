@@ -208,6 +208,8 @@ export function generateTerrain(seed, opts = {}) {
   t.cliff = computeCliffs(t);
   t.streams = computeStreams(t);
   t.woods = computeWoods(t, rng, opts.woods ?? 0.42);
+  t.hMax = t.h.reduce((m, v) => Math.max(m, v), t.base); // lets skyline() stop looking early
+  t.contours = traceContours(t); // shared by the map, the 3D labels and the worksheet
   return t;
 }
 
@@ -267,7 +269,7 @@ function computeStreams(t) {
       if (drop > best) { best = drop; down[k] = kk; }
     }
   }
-  const order = Array.from({ length: N * N }, (_, k) => k).sort((a, b) => filled[b] - filled[a]);
+  const order = new Uint32Array(N * N).map((_, k) => k).sort((a, b) => filled[b] - filled[a]);
   const acc = new Float32Array(N * N).fill(1);
   for (const k of order) if (down[k] >= 0) acc[down[k]] += acc[k];
   const threshold = 0.35e6 / (CELL * CELL); // catchment of about 0.35 km²
@@ -357,13 +359,21 @@ export function traceContours(t, interval = CONTOUR_INTERVAL) {
   let lo = Infinity, hi = -Infinity;
   for (let j = i0; j <= i1; j++) for (let i = i0; i <= i1; i++) { const v = t.h[j * N + i]; lo = Math.min(lo, v); hi = Math.max(hi, v); }
   const levels = [];
-  for (let L = Math.ceil(lo / interval) * interval; L <= hi; L += interval) {
-    const segs = [];
-    for (let j = i0; j < i1; j++) for (let i = i0; i < i1; i++) {
-      const a = t.h[j * N + i], b = t.h[j * N + i + 1], c = t.h[(j + 1) * N + i + 1], d = t.h[(j + 1) * N + i];
+  const first = Math.ceil(lo / interval) * interval;
+  for (let L = first; L <= hi; L += interval) {
+    levels.push({ level: L, index: Math.round(L / interval) % INDEX_EVERY === 0, segs: [] });
+  }
+  // One pass over the cells; each cell only visits the few levels that cross it.
+  for (let j = i0; j < i1; j++) for (let i = i0; i < i1; i++) {
+    const a = t.h[j * N + i], b = t.h[j * N + i + 1], c = t.h[(j + 1) * N + i + 1], d = t.h[(j + 1) * N + i];
+    const cmin = Math.min(a, b, c, d), cmax = Math.max(a, b, c, d);
+    const x = i * CELL, y = j * CELL;
+    for (let n = Math.max(0, Math.ceil((cmin - first) / interval) - 1); n < levels.length; n++) {
+      const L = levels[n].level;
+      if (L >= cmax) break;
       const idx = (a > L ? 1 : 0) | (b > L ? 2 : 0) | (c > L ? 4 : 0) | (d > L ? 8 : 0);
       if (idx === 0 || idx === 15) continue;
-      const x = i * CELL, y = j * CELL;
+      const segs = levels[n].segs;
       const lerp = (p, q) => (L - p) / (q - p);
       const eB = () => [x + lerp(a, b) * CELL, y];            // bottom edge a-b
       const eR = () => [x + CELL, y + lerp(b, c) * CELL];     // right edge b-c
@@ -382,7 +392,6 @@ export function traceContours(t, interval = CONTOUR_INTERVAL) {
         case 10: if (centre) { add(eL(), eB()); add(eR(), eT()); } else { add(eL(), eT()); add(eB(), eR()); } break;
       }
     }
-    levels.push({ level: L, index: Math.round(L / interval) % INDEX_EVERY === 0, segs });
   }
   return { levels, lo, hi };
 }
@@ -408,18 +417,26 @@ export function findPeaks(t, count = 5) {
 // ---------- What can be seen from a spot ----------
 // Returns the skyline (the highest angle reached by the land) in degrees, sampled across the field of view.
 export function skyline(t, x, y, headingDeg, fovDeg = 70, samples = 29, range = 3200) {
+  // This runs hundreds of times per round, so it compares rise/distance (the same order as the
+  // angle) and only works out the angle once per direction.
   const eye = heightAt(t, x, y) + EYE_HEIGHT;
+  // Nothing is higher than the highest point, so once even that would sit below the best
+  // slope found so far, no further sample along this direction can beat it: stop early.
+  const above = t.hMax - eye;
   const out = new Float32Array(samples);
   const dist = new Float32Array(samples);
   for (let s = 0; s < samples; s++) {
     const az = (headingDeg - fovDeg / 2 + (fovDeg * s) / (samples - 1)) * Math.PI / 180;
     const dx = Math.sin(az), dy = Math.cos(az);
-    let best = -90;
+    let best = -Infinity, bestRise = 0, bestD = 0;
     for (let d = 20; d <= range; d += d < 400 ? 10 : 25) {
-      const ang = Math.atan2(heightAt(t, x + dx * d, y + dy * d) - eye, d) * 180 / Math.PI;
-      if (ang > best) { best = ang; dist[s] = d; }
+      const rise = heightAt(t, x + dx * d, y + dy * d) - eye;
+      const slope = rise / d;
+      if (slope > best) { best = slope; bestRise = rise; bestD = d; }
+      if (above >= 0 ? above <= best * d : above <= best * range) break;
     }
-    out[s] = best;
+    dist[s] = bestD;
+    out[s] = Math.atan2(bestRise, bestD) * 180 / Math.PI;
   }
   out.dist = dist;
   out.eye = eye;

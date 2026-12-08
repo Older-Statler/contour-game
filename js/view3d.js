@@ -2,7 +2,7 @@
 // Rendered on demand (one frame per view), so it can afford shadows and detailed trees.
 
 import * as THREE from '../vendor/three.module.min.js';
-import { N, CELL, WORLD, EYE_HEIGHT, CONTOUR_INTERVAL, INDEX_EVERY, heightAt, traceContours } from './terrain.js';
+import { N, CELL, WORLD, EYE_HEIGHT, CONTOUR_INTERVAL, INDEX_EVERY, heightAt } from './terrain.js';
 import { FOV } from './rounds.js';
 import { makeRng } from './rng.js';
 
@@ -20,11 +20,14 @@ function cubic(p0, p1, p2, p3, t) {
 }
 function smoothHeight(t, x, y) {
   const gx = Math.min(N - 1.001, Math.max(0, x / CELL)), gy = Math.min(N - 1.001, Math.max(0, y / CELL));
-  const i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j;
-  const at = (ii, jj) => t.h[Math.min(N - 1, Math.max(0, jj)) * N + Math.min(N - 1, Math.max(0, ii))];
-  const rows = [];
-  for (let r = -1; r <= 2; r++) rows.push(cubic(at(i - 1, j + r), at(i, j + r), at(i + 1, j + r), at(i + 2, j + r), fx));
-  return cubic(rows[0], rows[1], rows[2], rows[3], fy);
+  const i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j, h = t.h;
+  // clamped column offsets, worked out once rather than for each of the 16 samples
+  const c0 = Math.max(0, i - 1), c1 = i, c2 = Math.min(N - 1, i + 1), c3 = Math.min(N - 1, i + 2);
+  const row = (jj) => {
+    const o = Math.min(N - 1, Math.max(0, jj)) * N;
+    return cubic(h[o + c0], h[o + c1], h[o + c2], h[o + c3], fx);
+  };
+  return cubic(row(j - 1), row(j), row(j + 1), row(j + 2), fy);
 }
 
 // tiny value noise for colour patches
@@ -212,7 +215,8 @@ export class LandscapeView {
   }
 
   terrainMaterial() {
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.grassTexture(), roughness: 0.97, metalness: 0 });
+    if (this._terrainMat) return this._terrainMat; // one material for every landscape, so its shader is built once
+    const mat = this._terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.grassTexture(), roughness: 0.97, metalness: 0 });
     // sample the grass texture at two scales so the repeat doesn't show
     // contour overlay: draws a line wherever the height crosses a multiple of 10 m (thicker every 50 m)
     mat.onBeforeCompile = (sh) => {
@@ -316,7 +320,7 @@ export class LandscapeView {
     this.renderer.shadowMap.needsUpdate = true;
     // candidate spots for height labels along the thicker 50 m contours
     this.labelSpots = [];
-    for (const L of traceContours(t).levels) {
+    for (const L of t.contours.levels) {
       if (!L.index) continue;
       for (let i = 0; i < L.segs.length; i += 4 * 3) {
         this.labelSpots.push({ x: (L.segs[i] + L.segs[i + 2]) / 2, y: (L.segs[i + 1] + L.segs[i + 3]) / 2, h: L.level });
@@ -325,7 +329,7 @@ export class LandscapeView {
   }
 
   addWater(t) {
-    if (this.water) { this.scene.remove(this.water); this.water.geometry.dispose(); this.water = null; }
+    if (this.water) { this.scene.remove(this.water); this.water.geometry.dispose(); this.water.material.dispose(); this.water = null; }
     if (t.lakeLevel === undefined) return;
     // water only over the lake basin: quads of the fine mesh near lake cells, so it never shows past the shore
     const H = this.H, L = t.lakeLevel - 0.2;
@@ -363,7 +367,7 @@ export class LandscapeView {
   }
 
   addTrees(t) {
-    for (const m of this.trees || []) { this.scene.remove(m); m.geometry.dispose(); }
+    for (const m of this.trees || []) { this.scene.remove(m); m.dispose(); } // tree shapes and materials are kept for reuse
     this.trees = [];
     const rng = makeRng('trees:' + t.seed);
     const kinds = { 1: [], 2: [] };
@@ -373,14 +377,15 @@ export class LandscapeView {
       const per = kind === 1 ? 4 : 3;
       for (let n = 0; n < per; n++) kinds[kind].push([(i + rng() - 0.5) * CELL, (j + rng() - 0.5) * CELL]);
     }
-    const geos = { 1: [conifer()], 2: [broadleaf(1), broadleaf(2), broadleaf(3)] };
+    // the tree shapes and their material don't change between landscapes: build them once
+    const geos = this._treeGeos ||= { 1: [conifer()], 2: [broadleaf(1), broadleaf(2), broadleaf(3)] };
+    const mat = this._treeMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), p = new THREE.Vector3(), e = new THREE.Euler(), col = new THREE.Color();
     for (const kind of [1, 2]) {
       const variants = geos[kind];
       variants.forEach((geo, v) => {
         const spots = kinds[kind].filter((_, n) => n % variants.length === v);
         if (!spots.length) return;
-        const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
         const mesh = new THREE.InstancedMesh(geo, mat, spots.length);
         spots.forEach(([x, y], n) => {
           const height = kind === 1 ? 14 + rng() * 10 : 11 + rng() * 9;
@@ -424,12 +429,16 @@ export class LandscapeView {
     const r = this.canvas.getBoundingClientRect();
     if (!r.width || !r.height) return;
     this.renderer.setSize(r.width, r.height, false);
-    const aspect = r.width / r.height;
+    this.setAspect(r.width / r.height);
+    this.render();
+    this.placeLabels();
+  }
+
+  // keep the 70 degree view across the width whatever the shape of the picture
+  setAspect(aspect) {
     this.camera.aspect = aspect;
     this.camera.fov = (2 * Math.atan(Math.tan((FOV * Math.PI) / 360) / aspect) * 180) / Math.PI;
     this.camera.updateProjectionMatrix();
-    this.render();
-    this.placeLabels();
   }
 
   setContours(on) {
@@ -500,9 +509,7 @@ export class LandscapeView {
     this.contourStrength.value = 0;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.fov = (2 * Math.atan(Math.tan((FOV * Math.PI) / 360) / this.camera.aspect) * 180) / Math.PI;
-    this.camera.updateProjectionMatrix();
+    this.setAspect(w / h);
     this.showFrom(pin, false);
     const url = this.canvas.toDataURL('image/jpeg', 0.88);
     this.contourStrength.value = was;
