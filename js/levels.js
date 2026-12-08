@@ -53,6 +53,7 @@ export const TRACKS = {
     // closer decoys, fewer woods, busier ground, fewer contour labels
     round: { near: 2.4, wrongMin: 3.5, sameHeading: true },
     bearings: true, // a compass bearing instead of arrows on the pins
+    loneTrees: true, // single trees in the hedgerows as extra landmarks in the 3D view
     terrain: { noise: 24, woods: 0.55, busy: true },
     labels: 'few',
   },

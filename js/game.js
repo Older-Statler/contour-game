@@ -60,7 +60,7 @@ function startLevel(track, number, seed) {
   const t = generateTerrain(state.seed, { form: currentLevel().form, ...tr.terrain });
   map.labelSpacing = tr.labels === 'few' ? 0.55 : 0.28;
   map.setTerrain(t);
-  view.setTerrain(t);
+  view.setTerrain(t, { loneTrees: !!tr.loneTrees });
   map.resize();
   view.resize();
   newRound();
