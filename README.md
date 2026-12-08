@@ -13,6 +13,7 @@ Explorers get harder rounds: the nearly-right and wrong pins look more like the 
 
 - Click a pin on the map, or press **A**, **B**, **C** or **D**.
 - After answering, click any pin (or press its letter) to see the view from there and compare.
+- After an answer the contour lines are drawn onto the 3D view (thicker every 50 m), so players can see how the map's lines sit on the real ground. **Hide contours** / **Show contours** (or **C**) toggles them.
 - **Next round** (or Enter) gives a new view on the same landscape. **New landscape** makes a fresh map.
 - Each landscape has a name such as `fox-7731`, shown at the top and in the address (`#level=scouts-3&seed=fox-7731`). Share or bookmark it to replay the same landscape.
 

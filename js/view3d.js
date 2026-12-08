@@ -2,7 +2,7 @@
 // Rendered on demand (one frame per view), so it can afford shadows and detailed trees.
 
 import * as THREE from '../vendor/three.module.min.js';
-import { N, CELL, WORLD, EYE_HEIGHT, heightAt } from './terrain.js';
+import { N, CELL, WORLD, EYE_HEIGHT, CONTOUR_INTERVAL, INDEX_EVERY, heightAt } from './terrain.js';
 import { FOV } from './rounds.js';
 import { makeRng } from './rng.js';
 
@@ -108,6 +108,7 @@ function broadleaf(seed) {
 export class LandscapeView {
   constructor(canvas) {
     this.canvas = canvas;
+    this.contourStrength = { value: 0 };
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -212,11 +213,30 @@ export class LandscapeView {
   terrainMaterial() {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.grassTexture(), roughness: 0.97, metalness: 0 });
     // sample the grass texture at two scales so the repeat doesn't show
+    // contour overlay: draws a line wherever the height crosses a multiple of 10 m (thicker every 50 m)
     mat.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `
+      sh.uniforms.uContours = this.contourStrength;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vHeight;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeight = position.y;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vHeight;\nuniform float uContours;')
+        .replace('#include <map_fragment>', `
         vec4 g1 = texture2D( map, vMapUv );
         vec4 g2 = texture2D( map, vMapUv * 0.137 + 0.31 );
-        diffuseColor.rgb *= mix(g1.rgb, g2.rgb, 0.45) * 1.12;`);
+        diffuseColor.rgb *= mix(g1.rgb, g2.rgb, 0.45) * 1.12;`)
+        .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+        if (uContours > 0.0) {
+          float d = vHeight / ${CONTOUR_INTERVAL.toFixed(1)};
+          float w = fwidth(d);
+          float f = abs(fract(d - 0.5) - 0.5) / max(w, 1e-4);
+          bool idx = abs(fract(vHeight / ${(CONTOUR_INTERVAL * INDEX_EVERY).toFixed(1)} - 0.5) - 0.5) * ${INDEX_EVERY.toFixed(1)} < 0.5;
+          float px = idx ? 3.0 : 1.7;
+          float line = 1.0 - smoothstep(px * 0.5, px * 0.5 + 1.0, f);
+          float fade = 1.0 - smoothstep(0.18, 0.45, w); // drop lines where they'd crowd together far away
+          vec3 col = idx ? vec3(0.72, 0.30, 0.05) : vec3(0.86, 0.45, 0.12);
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, col, line * fade * uContours);
+        }`);
     };
     return mat;
   }
@@ -361,6 +381,11 @@ export class LandscapeView {
     this.camera.aspect = aspect;
     this.camera.fov = (2 * Math.atan(Math.tan((FOV * Math.PI) / 360) / aspect) * 180) / Math.PI;
     this.camera.updateProjectionMatrix();
+    this.render();
+  }
+
+  setContours(on) {
+    this.contourStrength.value = on ? 1 : 0;
     this.render();
   }
 

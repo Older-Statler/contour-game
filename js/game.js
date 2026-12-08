@@ -113,6 +113,8 @@ function newRound() {
   state.cluesShown = 0;
   $('clue').hidden = false;
   $('clue').textContent = 'Give a clue';
+  setContours(false);
+  $('contours').hidden = true;
   map.setPins(r.pins);
   view.showFrom(r.correct);
   $('view-label').textContent = 'The view you need to find';
@@ -173,10 +175,19 @@ function answer(pin) {
       `${explainDifference(state.facts.get(pin), cf)} ${why}`);
   }
   $('turn').hidden = true;
+  setContours(true);
+  $('contours').hidden = false;
   updateStatus();
   map.draw();
   $('next').textContent = state.round >= ROUNDS_PER_LEVEL ? 'Finish level ▶' : 'Next round ▶';
   $('next').hidden = false;
+}
+
+// contour lines drawn on the 3D view, shown once the answer is in
+function setContours(on) {
+  state.contours = on;
+  view.setContours(on);
+  $('contours').textContent = on ? 'Hide contours' : 'Show contours';
 }
 
 function next() {
@@ -281,6 +292,7 @@ $('map').addEventListener('mousemove', (e) => {
 });
 $('next').addEventListener('click', next);
 $('clue').addEventListener('click', giveClue);
+$('contours').addEventListener('click', () => setContours(!state.contours));
 $('new-land').addEventListener('click', () => startLevel(state.track, state.level));
 $('level').addEventListener('change', (e) => { e.target.blur(); startLevel(state.track, Number(e.target.value)); });
 for (const b of document.querySelectorAll('[data-track]')) {
@@ -296,6 +308,7 @@ document.addEventListener('keydown', (e) => {
   }
   const k = e.key.toUpperCase();
   if (k === 'H') { giveClue(); return; }
+  if (k === 'C') { if (state.answered) setContours(!state.contours); return; }
   if (k.length === 1 && 'ABCD'.includes(k)) {
     const pin = state.pins.find((p) => p.label === k);
     if (!pin) return;
