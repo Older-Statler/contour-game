@@ -667,7 +667,7 @@ export class LandscapeView {
         mesh.setColorAt(n, col.setScalar(tint + rng() * 0.2));
         spots[n * 2] = pos.x; spots[n * 2 + 1] = pos.z;
       });
-      this.addProp(mesh, spots, 40, false);
+      this.addProp(mesh, spots, 150, false); // keep the foreground clear: none within 150 m of the viewer
     };
     addLines(hedges, shapes.hedge, 2.0, 1.8, 0.85);
     addLines(walls, shapes.wall, 1.35, 0.7, 0.9);
