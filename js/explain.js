@@ -100,39 +100,39 @@ function contourPhrase(f) {
 }
 
 // Main sentence for the correct pin: what to match in the view.
-export function explainCorrect(f) {
+export function explainCorrect(f, from = `From pin ${f.pin.label}`) {
   const bits = f.hills.slice(0, 1).map(hillPhrase);
   const wp = woodPhrase(f.woodSides);
   if (wp) bits.push(wp);
-  let s = `From pin ${f.pin.label} you stand at about ${f.height} m facing ${f.facing}, ${groundPhrase(f)}.`;
+  let s = `${from} you stand at about ${f.height} m facing ${f.facing}, ${groundPhrase(f)}.`;
   if (bits.length) s += ` Look for ${bits.join(' and ')}.`;
   return s;
 }
 
 // Why a chosen pin doesn't match: find the clearest difference from the correct view.
-export function explainDifference(f, c) {
+export function explainDifference(f, c, from = `From pin ${f.pin.label}`, there = 'in the view') {
   const reasons = [];
   if (f.trend !== c.trend) {
-    reasons.push(`you'd be ${groundPhrase(f)}, but in the view you're ${groundPhrase(c)}`);
+    reasons.push(`you'd be ${groundPhrase(f)}, but ${there} you're ${groundPhrase(c)}`);
   }
   const fTop = f.hills[0], cTop = c.hills[0];
   if (cTop && (!fTop || Math.round(fTop.h) !== Math.round(cTop.h))) {
     const seen = f.hills.find((h) => Math.round(h.h) === Math.round(cTop.h));
-    if (!seen && fTop) reasons.push(`you'd see the ${Math.round(fTop.h)} m hill ${fTop.where}, not the ${Math.round(cTop.h)} m one in the view`);
-    else if (!seen) reasons.push(`you couldn't see the ${Math.round(cTop.h)} m hill that's in the view`);
+    if (!seen && fTop) reasons.push(`you'd see the ${Math.round(fTop.h)} m hill ${fTop.where}, not the ${Math.round(cTop.h)} m one you see ${there}`);
+    else if (!seen) reasons.push(`you couldn't see the ${Math.round(cTop.h)} m hill you see ${there}`);
     else if (seen.where !== cTop.where) reasons.push(`the ${Math.round(cTop.h)} m hill would be ${seen.where}, not ${cTop.where}`);
   } else if (cTop && fTop && fTop.where !== cTop.where) {
     reasons.push(`the ${Math.round(cTop.h)} m hill would be ${fTop.where}, not ${cTop.where}`);
   }
   const fw = f.woodSides.join(), cw = c.woodSides.join();
   if (fw !== cw && reasons.length < 2) {
-    reasons.push(f.woodSides.length ? `you'd see ${woodPhrase(f.woodSides)}` : `you wouldn't see the woods that are in the view`);
+    reasons.push(f.woodSides.length ? `you'd see ${woodPhrase(f.woodSides)}` : `you wouldn't see the woods you see ${there}`);
   }
   if (Math.abs(f.height - c.height) >= 40 && reasons.length < 2) {
     reasons.push(`you'd be ${f.height > c.height ? 'higher up' : 'lower down'} (about ${f.height} m instead of ${c.height} m)`);
   }
   if (!reasons.length) reasons.push('the hills on the skyline would line up differently');
-  return `From pin ${f.pin.label} ${reasons.slice(0, 2).join(', and ')}.`;
+  return `${from} ${reasons.slice(0, 2).join(', and ')}.`;
 }
 
 // Progressive clues a leader can reveal before anyone answers.

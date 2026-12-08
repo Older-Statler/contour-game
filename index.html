@@ -10,6 +10,10 @@
   <header>
     <h1>Contour Challenge</h1>
     <div class="status">
+      <div class="tracks" role="group" aria-label="Game mode">
+        <button type="button" data-mode="pin" title="Look at the view, find the pin on the map">Find the pin</button>
+        <button type="button" data-mode="view" title="Look at the pin on the map, find the view">Find the view</button>
+      </div>
       <div class="tracks" role="group" aria-label="Track">
         <button type="button" data-track="scouts">Scouts</button>
         <button type="button" data-track="explorers">Explorers</button>
@@ -17,7 +21,6 @@
       <select id="level" aria-label="Level"></select>
       <span id="round"></span>
       <span id="score">0 pts</span>
-      <span class="seed">Landscape <b id="seed"></b></span>
       <button id="new-land" type="button">New landscape</button>
       <button id="open-teams" type="button">Teams</button>
       <button id="open-board" type="button">Leaderboard</button>
@@ -26,7 +29,11 @@
   <main>
     <section class="panel view-panel">
       <h2 id="view-label">The view you need to find</h2>
-      <canvas id="view"></canvas>
+      <div class="view-wrap">
+        <canvas id="view"></canvas>
+        <div id="labels" class="labels"></div>
+        <div id="thumbs" class="thumbs" hidden></div>
+      </div>
       <div id="card" class="card" hidden>
         <h3 id="card-title"></h3>
         <p id="card-body"></p>
@@ -38,7 +45,7 @@
       </div>
     </section>
     <section class="panel map-panel">
-      <h2>The map</h2>
+      <h2>The map <span class="seed">· landscape <b id="seed"></b></span></h2>
       <div class="map-wrap"><canvas id="map"></canvas></div>
     </section>
   </main>

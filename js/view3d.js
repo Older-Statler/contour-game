@@ -2,7 +2,7 @@
 // Rendered on demand (one frame per view), so it can afford shadows and detailed trees.
 
 import * as THREE from '../vendor/three.module.min.js';
-import { N, CELL, WORLD, EYE_HEIGHT, CONTOUR_INTERVAL, INDEX_EVERY, heightAt } from './terrain.js';
+import { N, CELL, WORLD, EYE_HEIGHT, CONTOUR_INTERVAL, INDEX_EVERY, heightAt, traceContours } from './terrain.js';
 import { FOV } from './rounds.js';
 import { makeRng } from './rng.js';
 
@@ -108,6 +108,7 @@ function broadleaf(seed) {
 export class LandscapeView {
   constructor(canvas) {
     this.canvas = canvas;
+    this.labelLayer = canvas.parentElement.querySelector('.labels');
     this.contourStrength = { value: 0 };
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -308,6 +309,14 @@ export class LandscapeView {
     this.sun.position.copy(centre).addScaledVector(SUN_DIR, 6000);
     this.addTrees(t);
     this.renderer.shadowMap.needsUpdate = true;
+    // candidate spots for height labels along the thicker 50 m contours
+    this.labelSpots = [];
+    for (const L of traceContours(t).levels) {
+      if (!L.index) continue;
+      for (let i = 0; i < L.segs.length; i += 4 * 3) {
+        this.labelSpots.push({ x: (L.segs[i] + L.segs[i + 2]) / 2, y: (L.segs[i + 1] + L.segs[i + 3]) / 2, h: L.level });
+      }
+    }
   }
 
   groundAt(x, y) {
@@ -359,7 +368,7 @@ export class LandscapeView {
     }
   }
 
-  showFrom(pin) {
+  showFrom(pin, labels = true) {
     this.pin = pin;
     const eye = Math.max(heightAt(this.terrain, pin.x, pin.y), this.groundAt(pin.x, pin.y)) + EYE_HEIGHT;
     const a = (pin.heading * Math.PI) / 180;
@@ -370,7 +379,9 @@ export class LandscapeView {
     this.sky.position.copy(this.camera.position);
     const dir = new THREE.Vector3(Math.sin(a) * Math.cos(pitch), Math.sin(pitch), -Math.cos(a) * Math.cos(pitch));
     this.camera.lookAt(this.camera.position.clone().add(dir));
+    this.camera.updateMatrixWorld();
     this.render();
+    if (labels) this.placeLabels();
   }
 
   resize() {
@@ -382,11 +393,69 @@ export class LandscapeView {
     this.camera.fov = (2 * Math.atan(Math.tan((FOV * Math.PI) / 360) / aspect) * 180) / Math.PI;
     this.camera.updateProjectionMatrix();
     this.render();
+    this.placeLabels();
   }
 
   setContours(on) {
     this.contourStrength.value = on ? 1 : 0;
     this.render();
+    this.placeLabels();
+  }
+
+  // Height labels on the 50 m contours you can actually see, spaced out on screen.
+  placeLabels() {
+    const layer = this.labelLayer;
+    if (!layer) return;
+    layer.innerHTML = '';
+    if (!this.contourStrength.value || !this.labelSpots) return;
+    const cam = this.camera, eye = cam.position;
+    const W = layer.clientWidth, H = layer.clientHeight;
+    const v = new THREE.Vector3();
+    const cands = [];
+    for (const s of this.labelSpots) {
+      const dx = s.x - eye.x, dy = s.y + eye.z, d = Math.hypot(dx, dy);
+      if (d < 60 || d > 1800) continue;
+      v.set(s.x, s.h, -s.y).project(cam);
+      if (v.z > 1 || Math.abs(v.x) > 0.92 || v.y < -0.92 || v.y > 0.85) continue;
+      cands.push({ ...s, d, sx: (v.x + 1) / 2 * W, sy: (1 - v.y) / 2 * H });
+    }
+    cands.sort((a, b) => a.d - b.d);
+    const placed = [], perLevel = {};
+    for (const c of cands) {
+      if (placed.length >= 10 || (perLevel[c.h] || 0) >= 2) continue;
+      if (placed.some((p) => Math.hypot(p.sx - c.sx, p.sy - c.sy) < 120)) continue;
+      // line of sight: skip labels hidden behind a hill
+      let seen = true;
+      const steps = Math.ceil(c.d / 15);
+      for (let k = 1; k < steps && seen; k++) {
+        const f = k / steps;
+        const line = eye.y + (c.h + 1.5 - eye.y) * f;
+        if (this.groundAt(eye.x + (c.x - eye.x) * f, -eye.z + (c.y + eye.z) * f) > line + 0.5) seen = false;
+      }
+      if (!seen) continue;
+      placed.push(c);
+      perLevel[c.h] = (perLevel[c.h] || 0) + 1;
+      const el = document.createElement('span');
+      el.textContent = `${c.h} m`;
+      el.style.left = `${c.sx}px`; el.style.top = `${c.sy}px`;
+      layer.appendChild(el);
+    }
+  }
+
+  // Draw the view from a pin into a small canvas (for the four choices in "find the view").
+  snapshot(pin, target) {
+    const was = this.contourStrength.value;
+    this.contourStrength.value = 0;
+    this.showFrom(pin, false);
+    const g = target.getContext('2d');
+    const r = target.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    target.width = Math.max(1, Math.round(r.width * dpr)); target.height = Math.max(1, Math.round(r.height * dpr));
+    // crop the main view to the thumbnail's shape, keeping the centre
+    const sw = this.canvas.width, sh = this.canvas.height, ta = target.width / target.height;
+    let cw = sw, ch = sw / ta;
+    if (ch > sh) { ch = sh; cw = sh * ta; }
+    g.drawImage(this.canvas, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, target.width, target.height);
+    this.contourStrength.value = was;
   }
 
   render() { if (this.mesh) this.renderer.render(this.scene, this.camera); }

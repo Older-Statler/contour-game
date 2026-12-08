@@ -15,6 +15,7 @@ const view = new LandscapeView($('view'));
 const teams = new Teams();
 
 const state = {
+  mode: (() => { try { return localStorage.getItem('contour-mode') === 'view' ? 'view' : 'pin'; } catch { return 'pin'; } })(),
   track: 'scouts', level: 1, seed: null,
   round: 0, answered: false, levelScore: 0, pins: [],
 };
@@ -42,6 +43,7 @@ function buildLevelMenu() {
   }
   sel.value = state.level;
   for (const b of document.querySelectorAll('[data-track]')) b.classList.toggle('on', b.dataset.track === state.track);
+  for (const b of document.querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === state.mode);
 }
 
 // ---------- levels ----------
@@ -115,14 +117,43 @@ function newRound() {
   $('clue').textContent = 'Give a clue';
   setContours(false);
   $('contours').hidden = true;
+  map.markOnly = state.mode === 'view' ? r.correct : null;
   map.setPins(r.pins);
   view.showFrom(r.correct);
-  $('view-label').textContent = 'The view you need to find';
-  setFeedback('Which pin shows where this view was seen from, looking the way its arrow points?', '',
-    'Tip: ' + currentLevel().tip);
+  if (state.mode === 'view') {
+    $('view-label').textContent = 'Four views: which one is from the marked pin?';
+    setFeedback('Look at the ? pin on the map and its arrow. Which view would you see from there?', '',
+      'Tip: ' + currentLevel().tip);
+    buildThumbs();
+  } else {
+    $('thumbs').hidden = true;
+    $('view-label').textContent = 'The view you need to find';
+    setFeedback('Which pin shows where this view was seen from, looking the way its arrow points?', '',
+      'Tip: ' + currentLevel().tip);
+  }
   showTurn();
   $('next').hidden = true;
   updateStatus();
+}
+
+// "Find the view": draw the view from each pin as one of four choices
+function buildThumbs() {
+  const box = $('thumbs');
+  box.innerHTML = '';
+  box.hidden = false;
+  const sorted = [...state.pins].sort((a, b) => a.label.localeCompare(b.label));
+  const canvases = sorted.map((p) => {
+    const d = document.createElement('div');
+    d.className = 'thumb';
+    const cv = document.createElement('canvas');
+    const b = document.createElement('b'); b.textContent = p.label;
+    d.append(cv, b);
+    d.addEventListener('click', () => { if (!state.answered) answer(p); });
+    box.appendChild(d);
+    return [p, cv];
+  });
+  for (const [p, cv] of canvases) view.snapshot(p, cv);
+  view.showFrom(state.correct, false);
 }
 
 function showTurn() {
@@ -157,7 +188,15 @@ function answer(pin) {
   map.viewing = state.correct;
   const c = state.correct.label;
   const cf = state.facts.get(state.correct);
-  const why = explainCorrect(cf);
+  const viewMode = state.mode === 'view';
+  const thing = viewMode ? 'view' : 'pin';
+  const why = viewMode ? explainCorrect(cf, `From the marked pin (${c})`) : explainCorrect(cf);
+  const diff = (p) => viewMode
+    ? explainDifference(state.facts.get(p), cf, `View ${p.label} was taken where`, 'from the marked pin')
+    : explainDifference(state.facts.get(p), cf);
+  map.markOnly = null;
+  $('thumbs').hidden = true;
+  if (viewMode) $('view-label').textContent = `View ${c}: the view from the marked pin`;
   map.sightLines = { from: state.correct, hills: cf.hills };
   $('clue').hidden = true;
   const team = teams.current();
@@ -166,13 +205,11 @@ function answer(pin) {
   state.levelScore += points;
   teams.record(points, pin.kind === 'correct');
   if (pin.kind === 'correct') {
-    setFeedback(`${who}Correct! Pin ${c} is the spot. +2 points`, 'good', why);
+    setFeedback(`${who}Correct! ${viewMode ? `View ${c} is what you'd see.` : `Pin ${c} is the spot.`} +2 points`, 'good', why);
   } else if (pin.kind === 'near') {
-    setFeedback(`${who}Close! The answer was pin ${c}. +1 point`, 'near',
-      `${explainDifference(state.facts.get(pin), cf)} ${why}`);
+    setFeedback(`${who}Close! The answer was ${thing} ${c}. +1 point`, 'near', `${diff(pin)} ${why}`);
   } else {
-    setFeedback(`${who}Not this time. The answer was pin ${c}.`, 'bad',
-      `${explainDifference(state.facts.get(pin), cf)} ${why}`);
+    setFeedback(`${who}Not this time. The answer was ${thing} ${c}.`, 'bad', `${diff(pin)} ${why}`);
   }
   $('turn').hidden = true;
   setContours(true);
@@ -284,7 +321,7 @@ $('map').addEventListener('click', (e) => {
   if (!$('card').hidden || overlayOpen()) return;
   const pin = map.pinAt(e.clientX, e.clientY);
   if (!pin) return;
-  if (!state.answered) answer(pin);
+  if (!state.answered) { if (state.mode === 'pin') answer(pin); }
   else showViewFrom(pin);
 });
 $('map').addEventListener('mousemove', (e) => {
@@ -295,6 +332,14 @@ $('clue').addEventListener('click', giveClue);
 $('contours').addEventListener('click', () => setContours(!state.contours));
 $('new-land').addEventListener('click', () => startLevel(state.track, state.level));
 $('level').addEventListener('change', (e) => { e.target.blur(); startLevel(state.track, Number(e.target.value)); });
+for (const b of document.querySelectorAll('[data-mode]')) {
+  b.addEventListener('click', () => {
+    if (b.dataset.mode === state.mode) return;
+    state.mode = b.dataset.mode;
+    try { localStorage.setItem('contour-mode', state.mode); } catch { /* ignore */ }
+    startLevel(state.track, state.level, state.seed);
+  });
+}
 for (const b of document.querySelectorAll('[data-track]')) {
   b.addEventListener('click', () => { if (b.dataset.track !== state.track) startLevel(b.dataset.track, 1); });
 }
@@ -317,7 +362,10 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault(); next();
   }
 });
-window.addEventListener('resize', () => { map.resize(); view.resize(); });
+window.addEventListener('resize', () => {
+  map.resize(); view.resize();
+  if (!$('thumbs').hidden) buildThumbs();
+});
 window.addEventListener('hashchange', () => {
   const { lv, seed } = readUrl();
   if (lv && seed && (seed !== state.seed || lv.track !== state.track || lv.number !== state.level)) startLevel(lv.track, lv.number, seed);

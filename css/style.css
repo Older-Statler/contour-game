@@ -19,13 +19,14 @@ body {
 }
 header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 0.4em 1em; background: var(--accent); color: #fff;
+  padding: 0.4em 0.8em; background: var(--accent); color: #fff;
 }
-h1 { margin: 0; font-size: 1.35em; letter-spacing: 0.02em; white-space: nowrap; }
-.status { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; justify-content: flex-end; font-size: 0.9em; }
-.status button { padding: 0.3em 0.7em; }
+h1 { margin: 0; font-size: 1.2em; letter-spacing: 0.01em; white-space: nowrap; }
+.status { display: flex; gap: 0.6em; align-items: center; flex-wrap: wrap; justify-content: flex-end; font-size: 0.8em; }
+.status button { padding: 0.3em 0.6em; }
+.tracks button { padding: 0.3em 0.55em; }
 header { gap: 1em; }
-.seed { opacity: 0.85; font-size: 0.85em; }
+.seed { opacity: 0.65; font-size: 0.8em; font-weight: 400; }
 button {
   font: inherit; font-weight: 700; cursor: pointer;
   padding: 0.35em 0.9em; border-radius: 0.4em; border: 2px solid currentColor;
@@ -38,7 +39,27 @@ main {
 }
 .panel { display: flex; flex-direction: column; min-height: 0; }
 .panel h2 { margin: 0 0 0.3em; font-size: 1em; }
-#view { flex: 1; width: 100%; min-height: 0; border-radius: 6px; background: #bcd6ec; }
+.view-wrap { position: relative; flex: 1; min-height: 0; }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 6px; background: #bcd6ec; }
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.labels span {
+  position: absolute; transform: translate(-50%, -110%);
+  font-weight: 800; font-size: 0.95em; color: #b4500f;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 6px #fff;
+  white-space: nowrap;
+}
+.thumbs {
+  position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr;
+  gap: 6px; background: var(--paper);
+}
+.thumbs[hidden] { display: none; }
+.thumb { position: relative; cursor: pointer; border: 4px solid transparent; border-radius: 8px; overflow: hidden; background: #bcd6ec; }
+.thumb:hover { border-color: var(--accent); }
+.thumb canvas { width: 100%; height: 100%; display: block; }
+.thumb b {
+  position: absolute; left: 8px; top: 6px; background: var(--accent); color: #fff;
+  border-radius: 50%; width: 1.8em; height: 1.8em; display: flex; align-items: center; justify-content: center; font-size: 1.1em;
+}
 .map-wrap { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start; }
 #map {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); border: 1px solid #999;

@@ -233,6 +233,7 @@ export class MapView {
       c.restore();
     }
     for (const p of this.pins) {
+      if (this.markOnly && !this.reveal && p !== this.markOnly) continue; // "find the view": only the marked pin
       const x = this.px(p.x), y = this.py(p.y), a = (p.heading * Math.PI) / 180;
       const col = this.pinColour(p);
       const r = s / 38;
@@ -261,7 +262,7 @@ export class MapView {
       c.lineWidth = this.selected === p ? 4 : 2; c.strokeStyle = this.selected === p ? '#111' : '#fff'; c.stroke();
       c.fillStyle = '#fff'; c.font = `700 ${Math.round(r * 1.15)}px system-ui, sans-serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(p.label, x, y + 1);
+      c.fillText(this.markOnly && !this.reveal ? '?' : p.label, x, y + 1);
     }
   }
 

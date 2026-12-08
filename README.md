@@ -6,14 +6,16 @@ Designed for a laptop on a projector. It runs fully offline: no internet needed 
 
 ## Playing
 
-Pick a track at the top: **Scouts** (ages 10 to 14) or **Explorers** (14 to 18). Each track has six levels, each teaching one landform before testing it: a single hill, valleys, spurs, saddles, steep and gentle slopes, then everything together. A level is 5 rounds on one landscape, then shows a score and moves on.
+Pick a mode at the top: **Find the pin** (see the view, pick the pin on the map) or **Find the view** (one marked pin on the map, pick which of four views you'd see from it). Find the view trains reading the map into a picture of the ground.
+
+Pick a track: **Scouts** (ages 10 to 14) or **Explorers** (14 to 18). Each track has six levels, each teaching one landform before testing it: a single hill, valleys, spurs, saddles, steep and gentle slopes, then everything together. A level is 5 rounds on one landscape, then shows a score and moves on.
 
 Explorers get harder rounds: the nearly-right and wrong pins look more like the real view, the ground is busier, there are fewer woods to use as landmarks, and fewer contours are labelled.
 
 
 - Click a pin on the map, or press **A**, **B**, **C** or **D**.
 - After answering, click any pin (or press its letter) to see the view from there and compare.
-- After an answer the contour lines are drawn onto the 3D view (thicker every 50 m), so players can see how the map's lines sit on the real ground. **Hide contours** / **Show contours** (or **C**) toggles them.
+- After an answer the contour lines are drawn onto the 3D view (thicker every 50 m), so players can see how the map's lines sit on the real ground. **Hide contours** / **Show contours** (or **C**) toggles them. The thicker 50 m lines you can see are labelled with their height.
 - **Next round** (or Enter) gives a new view on the same landscape. **New landscape** makes a fresh map.
 - Each landscape has a name such as `fox-7731`, shown at the top and in the address (`#level=scouts-3&seed=fox-7731`). Share or bookmark it to replay the same landscape.
 
