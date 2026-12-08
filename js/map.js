@@ -11,7 +11,7 @@ const COLOURS = {
   gridText: '#2f6ea6',
   water: '#3a8fd6',
   wood: '#d3e8bd',
-  tree: '#4f8a3a',
+  tree: '#3d7a2a',
   black: '#1d1d1b',
 };
 const PIN_COLOURS = { correct: '#1e8f3c', near: '#e39b14', wrong: '#c8322b', neutral: '#6a2c91' };
@@ -83,8 +83,10 @@ export class MapView {
     }
     // OS-style symbols: pointed trees for coniferous woods, round ones for broadleaf
     c.fillStyle = COLOURS.tree;
-    const tr = Math.max(1.6, s / 380);
-    for (let j = 0; j < N; j += 4) for (let i = (j / 4) % 2 ? 2 : 0; i < N; i += 4) {
+    // sized to read on a projector; spaced out to match so woods don't turn into a solid mass.
+    // Drawn before the contours and pins, so those always stay on top.
+    const tr = Math.max(3.5, s / 150), step = 6;
+    for (let j = 0; j < N; j += step) for (let i = (j / step) % 2 ? step / 2 : 0; i < N; i += step) {
       const kind = t.woods[j * N + i];
       if (!kind) continue;
       const X = this.px(i * CELL), Y = this.py(j * CELL);
