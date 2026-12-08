@@ -9,8 +9,24 @@ import { makeRng } from './rng.js';
 const UP = 2;                       // the 3D mesh is twice as fine as the height grid (10 m)
 const M = (N - 1) * UP + 1;
 const FINE = CELL / UP;
-const HORIZON = new THREE.Color(0xd9e4ec);
-const ZENITH = new THREE.Color(0x5d8fc9);
+const HORIZON = new THREE.Color(0xc8d6e3); // also the haze colour, so far hills melt into the sky
+const ZENITH = new THREE.Color(0x4f86c6);
+const HAZE = 1 / 7500; // aerial perspective: about 13% haze at 1 km, 33% at 3 km, 75% at 10 km
+
+// Haze that builds up steadily with distance (three's own fog is linear or far too sudden).
+THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
+  float fogFactor = 1.0 - exp( - fogDensity * vFogDepth );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+#endif`;
+
+// the sky's colour in a direction, shared by the sky dome and the lake reflections
+const SKY_GLSL = `uniform vec3 top; uniform vec3 bottom; uniform vec3 sun;
+  vec3 skyColour(vec3 d) {
+    float h = max(d.y, 0.0);
+    vec3 c = mix(bottom, top, pow(h, 0.5));
+    float s = max(dot(d, sun), 0.0);
+    return c + vec3(1.0, 0.9, 0.72) * (pow(s, 24.0) * 0.35 + pow(s, 900.0) * 4.0);
+  }`;
 // afternoon sun from the south-west, fairly low so slopes and hollows show up
 const SUN_DIR = new THREE.Vector3(-0.62, 0.52, 0.58).normalize();
 
@@ -108,11 +124,64 @@ function broadleaf(seed) {
   return merge(parts);
 }
 
+function hedge() {
+  // a length of hedge 1 unit long, 1 high and 1 wide, with a bumpy top
+  const rng = makeRng('hedge'), parts = [];
+  for (let n = 0; n < 4; n++) {
+    const g = lumpy(new THREE.IcosahedronGeometry(0.5, 1), rng, 0.3);
+    g.scale(0.42, 1, 1); g.translate(-0.375 + n * 0.25, 0.5, 0);
+    parts.push({ geo: g, color: new THREE.Color(0x3b5a26).lerp(new THREE.Color(0x4d6c2e), n / 4) });
+  }
+  return merge(parts);
+}
+
+function wall() {
+  // a length of dry-stone wall: slightly battered sides and a row of rough coping stones on top
+  const rng = makeRng('wall'), parts = [];
+  const body = new THREE.CylinderGeometry(0.5, 0.5, 1, 4, 1); // a square prism, then pinched at the top
+  body.rotateY(Math.PI / 4);
+  const p = body.attributes.position;
+  for (let k = 0; k < p.count; k++) {
+    const top = p.getY(k) > 0, s = top ? 0.6 : 1;
+    p.setXYZ(k, p.getX(k) * Math.SQRT2, (p.getY(k) + 0.5) * 0.85, p.getZ(k) * Math.SQRT2 * s);
+  }
+  parts.push({ geo: body, color: new THREE.Color(0xa29d90) });
+  for (let n = 0; n < 5; n++) {
+    const g = lumpy(new THREE.BoxGeometry(0.19, 0.18, 0.7), rng, 0.25);
+    g.rotateZ((rng() - 0.5) * 0.5); g.translate(-0.4 + n * 0.2, 0.92, 0);
+    parts.push({ geo: g, color: new THREE.Color(0x7c786e).multiplyScalar(0.9 + rng() * 0.2) });
+  }
+  return merge(parts);
+}
+
+function boulder(seed) {
+  const g = lumpy(new THREE.IcosahedronGeometry(0.5, 1), makeRng('boulder' + seed), 0.5);
+  g.scale(1, 0.65, 0.85); g.translate(0, 0.2, 0);
+  return merge([{ geo: g, color: new THREE.Color(0x8a867c) }]);
+}
+
+function sheep() {
+  // about 1.2 m long, facing +x: woolly body, dark face and legs
+  const rng = makeRng('sheep'), parts = [];
+  const body = lumpy(new THREE.IcosahedronGeometry(0.5, 1), rng, 0.15);
+  body.scale(1.2, 0.75, 0.75); body.translate(0, 0.72, 0);
+  parts.push({ geo: body, color: new THREE.Color(0xe6e1d3) });
+  const head = new THREE.IcosahedronGeometry(0.17, 1);
+  head.scale(1.3, 1, 0.85); head.translate(0.68, 0.88, 0);
+  parts.push({ geo: head, color: new THREE.Color(0x2c2723) });
+  for (const [x, z] of [[0.35, 0.18], [0.35, -0.18], [-0.35, 0.18], [-0.35, -0.18]]) {
+    const leg = new THREE.CylinderGeometry(0.05, 0.045, 0.45, 5); leg.translate(x, 0.22, z);
+    parts.push({ geo: leg, color: new THREE.Color(0x2c2723) });
+  }
+  return merge(parts);
+}
+
 export class LandscapeView {
   constructor(canvas) {
     this.canvas = canvas;
     this.labelLayer = canvas.parentElement.querySelector('.labels');
     this.contourStrength = { value: 0 };
+    this.cloudShift = { value: new THREE.Vector2() };
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
     r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -123,7 +192,7 @@ export class LandscapeView {
     r.shadowMap.autoUpdate = false; // only redraw shadows when the landscape changes
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(HORIZON, 1200, 16000);
+    this.scene.fog = new THREE.FogExp2(HORIZON, HAZE); // the density is used as a plain exponential (see fog_fragment above)
     this.camera = new THREE.PerspectiveCamera(45, 16 / 9, 1, 40000);
 
     this.scene.add(new THREE.HemisphereLight(0xd6e6f7, 0x56643a, 1.15));
@@ -138,7 +207,7 @@ export class LandscapeView {
 
     this.scene.add(this.makeSky());
     this.scene.add(this.makeDistantHills());
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(30000, 64), new THREE.MeshLambertMaterial({ color: 0x5f7a3c }));
+    const ground = new THREE.Mesh(new THREE.CircleGeometry(30000, 64), new THREE.MeshLambertMaterial({ color: 0x667c44 }));
     ground.rotation.x = -Math.PI / 2;
     this.ground = ground;
     this.scene.add(ground);
@@ -147,12 +216,32 @@ export class LandscapeView {
   makeSky() {
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false,
-      uniforms: { top: { value: ZENITH }, bottom: { value: HORIZON }, sun: { value: SUN_DIR } },
+      uniforms: { top: { value: ZENITH }, bottom: { value: HORIZON }, sun: { value: SUN_DIR }, cloudShift: this.cloudShift },
       vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top; uniform vec3 bottom; uniform vec3 sun; varying vec3 vDir;
-        void main(){ float h = max(vDir.y, 0.0); vec3 c = mix(bottom, top, pow(h, 0.55));
-          float s = max(dot(normalize(vDir), sun), 0.0); c += vec3(1.0,0.92,0.75) * pow(s, 24.0) * 0.35;
-          gl_FragColor = vec4(c, 1.0); }`,
+      fragmentShader: `${SKY_GLSL}
+        uniform vec2 cloudShift; varying vec3 vDir;
+        float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float vnoise(vec2 p) {
+          vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+        }
+        float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { v += a * vnoise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; } return v; }
+        void main() {
+          vec3 d = normalize(vDir);
+          vec3 c = skyColour(d);
+          if (d.y > 0.0) {
+            // fair-weather clouds on a flat layer overhead, thinning into the haze near the horizon
+            vec2 p = d.xz / (d.y + 0.07) * 1.3 + cloudShift;
+            float n = fbm(p);
+            float cover = smoothstep(0.5, 0.7, n) * smoothstep(0.0, 0.2, d.y);
+            float lit = clamp(0.55 + (n - fbm(p - sun.xz * 0.12)) * 4.0, 0.0, 1.0); // brighter on the sunny side
+            vec3 cloud = mix(vec3(0.66, 0.7, 0.77), vec3(1.05, 1.03, 1.0), lit);
+            c = mix(c, cloud, cover * 0.92);
+          }
+          gl_FragColor = vec4(c, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
     });
     const sky = new THREE.Mesh(new THREE.SphereGeometry(35000, 32, 16), mat);
     this.sky = sky;
@@ -214,6 +303,68 @@ export class LandscapeView {
     return tex;
   }
 
+  // a texture drawn once on a canvas; `paint(g, rng, size)` draws a pale grey pattern that tints the ground colour
+  canvasTexture(name, paint) {
+    this._tex ||= {};
+    if (this._tex[name]) return this._tex[name];
+    const size = 256, cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    paint(cv.getContext('2d'), makeRng(name), size);
+    const tex = new THREE.CanvasTexture(cv);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
+    return (this._tex[name] = tex);
+  }
+
+  // bare rock: blotchy grey with level bedding lines and cracks (drawn so the lines run across the texture)
+  rockTexture() {
+    return this.canvasTexture('rock', (g, rng, size) => {
+      g.fillStyle = '#d2d2d2'; g.fillRect(0, 0, size, size);
+      const wrap = (fn) => { for (const dx of [-size, 0, size]) for (const dy of [-size, 0, size]) fn(dx, dy); };
+      for (let n = 0; n < 90; n++) {
+        const v = 160 + Math.floor(rng() * 90), x = rng() * size, y = rng() * size, r = 6 + rng() * 26;
+        g.fillStyle = `rgba(${v},${v},${v},0.45)`;
+        wrap((dx, dy) => { g.beginPath(); g.ellipse(x + dx, y + dy, r * 1.8, r * 0.7, 0, 0, Math.PI * 2); g.fill(); });
+      }
+      for (let n = 0; n < 16; n++) { // bedding planes
+        const y = rng() * size, v = 90 + Math.floor(rng() * 50);
+        g.strokeStyle = `rgba(${v},${v},${v},0.7)`; g.lineWidth = 1 + rng() * 2.5;
+        g.beginPath();
+        for (let x = 0; x <= size; x += 8) g.lineTo(x, y + Math.sin(x / 30 + n) * 3 + (rng() - 0.5) * 2);
+        g.stroke();
+      }
+      for (let n = 0; n < 40; n++) { // joints and cracks
+        const x = rng() * size, y = rng() * size, l = 8 + rng() * 30, v = 80 + Math.floor(rng() * 60);
+        g.strokeStyle = `rgba(${v},${v},${v},0.6)`; g.lineWidth = 1;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rng() - 0.5) * 8, y + l); g.stroke();
+      }
+      for (let n = 0; n < 2500; n++) { // grit and lichen speckle
+        const v = 120 + Math.floor(rng() * 135);
+        g.fillStyle = `rgb(${v},${v},${v})`;
+        g.fillRect(rng() * size, rng() * size, 1 + rng() * 2, 1 + rng() * 2);
+      }
+    });
+  }
+
+  // heather and moor grass: dark clumps and tawny tufts
+  heatherTexture() {
+    return this.canvasTexture('heather', (g, rng, size) => {
+      g.fillStyle = '#cfcfcf'; g.fillRect(0, 0, size, size);
+      for (let n = 0; n < 700; n++) {
+        const v = 110 + Math.floor(rng() * 90), x = rng() * size, y = rng() * size, r = 2 + rng() * 6;
+        g.fillStyle = `rgba(${v},${Math.round(v * 0.93)},${Math.round(v * 0.97)},0.4)`;
+        g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+      }
+      for (let n = 0; n < 6000; n++) {
+        const v = 170 + Math.floor(rng() * 85);
+        g.strokeStyle = `rgb(${v},${v},${Math.round(v * 0.9)})`; g.lineWidth = 1;
+        const x = rng() * size, y = rng() * size, a = -Math.PI / 2 + (rng() - 0.5) * 1.6, l = 2 + rng() * 3;
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+      }
+    });
+  }
+
   terrainMaterial() {
     if (this._terrainMat) return this._terrainMat; // one material for every landscape, so its shader is built once
     const mat = this._terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: this.grassTexture(), roughness: 0.97, metalness: 0 });
@@ -221,15 +372,28 @@ export class LandscapeView {
     // contour overlay: draws a line wherever the height crosses a multiple of 10 m (thicker every 50 m)
     mat.onBeforeCompile = (sh) => {
       sh.uniforms.uContours = this.contourStrength;
+      sh.uniforms.rockMap = { value: this.rockTexture() };
+      sh.uniforms.heatherMap = { value: this.heatherTexture() };
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying float vHeight;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeight = position.y;');
+        .replace('#include <common>', '#include <common>\nattribute vec2 ground;\nvarying float vHeight;\nvarying vec2 vGround;\nvarying vec3 vPos;\nvarying vec3 vNorm;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeight = position.y; vGround = ground; vPos = position; vNorm = normal;');
+      // ground = (how rocky, how much moorland) at each point; rock uses a three-way projection so cliff faces aren't smeared
       sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vHeight;\nuniform float uContours;')
+        .replace('#include <common>', '#include <common>\nvarying float vHeight;\nvarying vec2 vGround;\nvarying vec3 vPos;\nvarying vec3 vNorm;\nuniform float uContours;\nuniform sampler2D rockMap;\nuniform sampler2D heatherMap;')
         .replace('#include <map_fragment>', `
         vec4 g1 = texture2D( map, vMapUv );
         vec4 g2 = texture2D( map, vMapUv * 0.137 + 0.31 );
-        diffuseColor.rgb *= mix(g1.rgb, g2.rgb, 0.45) * 1.12;`)
+        vec3 tex = mix(g1.rgb, g2.rgb, 0.45) * 1.12;
+        if (vGround.y > 0.01) {
+          vec3 m = texture2D( heatherMap, vMapUv * 0.7 ).rgb;
+          tex = mix(tex, m * 1.12, vGround.y);
+        }
+        if (vGround.x > 0.01) {
+          vec3 w = pow(abs(normalize(vNorm)), vec3(4.0)); w /= w.x + w.y + w.z;
+          vec3 r = texture2D( rockMap, vPos.xz / 16.0 ).rgb * w.y + texture2D( rockMap, vPos.xy / 16.0 ).rgb * w.z + texture2D( rockMap, vPos.zy / 16.0 ).rgb * w.x;
+          tex = mix(tex, r * 1.18, vGround.x);
+        }
+        diffuseColor.rgb *= tex;`)
         .replace('#include <dithering_fragment>', `#include <dithering_fragment>
         if (uContours > 0.0) {
           float d = vHeight / ${CONTOUR_INTERVAL.toFixed(1)};
@@ -239,7 +403,9 @@ export class LandscapeView {
           float px = idx ? 3.0 : 1.7;
           float line = 1.0 - smoothstep(px * 0.5, px * 0.5 + 1.0, f);
           float fade = 1.0 - smoothstep(0.18, 0.45, w); // drop lines where they'd crowd together far away
+          float edge = 1.0 - smoothstep(px * 0.5 + 0.8, px * 0.5 + 2.0, f); // a faint dark rim so lines stand out on pale rock too
           vec3 col = idx ? vec3(0.72, 0.30, 0.05) : vec3(0.86, 0.45, 0.12);
+          gl_FragColor.rgb *= 1.0 - 0.35 * max(edge - line, 0.0) * fade * uContours;
           gl_FragColor.rgb = mix(gl_FragColor.rgb, col, line * fade * uContours);
         }`);
     };
@@ -258,31 +424,45 @@ export class LandscapeView {
     this.H = H;
     this.addWater(t);
 
-    const pos = new Float32Array(M * M * 3), col = new Float32Array(M * M * 3), uv = new Float32Array(M * M * 2);
+    const pos = new Float32Array(M * M * 3), col = new Float32Array(M * M * 3), uv = new Float32Array(M * M * 2), gnd = new Float32Array(M * M * 2);
+    // per point, kept for placing walls, sheep and boulders: which field, how high up the moor, how steep
+    const field = this.field = new Int32Array(M * M), moorF = this.moorF = new Float32Array(M * M), slopes = this.slopes = new Float32Array(M * M);
     const patches = makeNoise('fields:' + t.seed), moor = makeNoise('moor:' + t.seed);
     let lo = Infinity, hi = -Infinity;
     for (const v of H) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-    const pasture = [new THREE.Color(0x5a8a32), new THREE.Color(0x628f35), new THREE.Color(0x56852f), new THREE.Color(0x67903a), new THREE.Color(0x5d8a30)];
-    const rough = new THREE.Color(0x8d9a4f), heather = new THREE.Color(0x857257), rock = new THREE.Color(0x8f897c);
-    const water = new THREE.Color(0x46709c), c = new THREE.Color(), c2 = new THREE.Color();
+    // soft, slightly olive greens like real grazing land, rather than lawn green
+    const pasture = [new THREE.Color(0x637c3e), new THREE.Color(0x6e8545), new THREE.Color(0x5c743c), new THREE.Color(0x778b4d), new THREE.Color(0x687e42)];
+    const rough = new THREE.Color(0x8a8a58), heather = new THREE.Color(0x7a6a58), rock = new THREE.Color(0x8e8a80);
+    const water = new THREE.Color(0x46709c), shore = new THREE.Color(0x9d957f), c = new THREE.Color(), c2 = new THREE.Color();
+    const lakeNear = this.lakeNearness(t);
+    // which field a point is in: a grid of fields, bent by noise so their edges wander
+    const fieldAt = this.fieldAt = (x, y) => {
+      const wx = x + (patches(x / 250, y / 250) - 0.5) * 220, wy = y + (patches(y / 250 + 9, x / 250) - 0.5) * 220;
+      return (Math.floor(wx / 230) + 64) * 4096 + Math.floor(wy / 190) + 64; // both parts kept positive
+    };
     const at = (i, j) => H[Math.min(M - 1, Math.max(0, j)) * M + Math.min(M - 1, Math.max(0, i))];
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
       const k = j * M + i, h = H[k], x = i * FINE, y = j * FINE;
       pos[k * 3] = x; pos[k * 3 + 1] = h; pos[k * 3 + 2] = -y;
       uv[k * 2] = x / 18; uv[k * 2 + 1] = y / 18;
       // fields: irregular patches of slightly different greens, blended softly
-      const wx = x + (patches(x / 250, y / 250) - 0.5) * 220, wy = y + (patches(y / 250 + 9, x / 250) - 0.5) * 220;
-      const fx = Math.floor(wx / 230), fy = Math.floor(wy / 190);
+      const id = field[k] = fieldAt(x, y), fx = Math.floor(id / 4096) - 64, fy = (id % 4096) - 64;
       c.copy(pasture[((fx * 7 + fy * 13) % 5 + 5) % 5]);
       c.lerp(c2.copy(pasture[0]), 0.35 + 0.35 * patches(x / 90 + 3, y / 90));
       // rough grass then heather moorland as you climb
-      const f = (h - lo) / Math.max(1, hi - lo) + (moor(x / 300, y / 300) - 0.5) * 0.25;
+      const f = moorF[k] = (h - lo) / Math.max(1, hi - lo) + (moor(x / 300, y / 300) - 0.5) * 0.25;
       if (f > 0.45) c.lerp(c2.copy(rough), Math.min(1, (f - 0.45) / 0.25));
-      if (f > 0.75) c.lerp(c2.copy(heather), Math.min(0.5, (f - 0.75) / 0.2));
+      const heath = f > 0.72 ? Math.min(0.5, (f - 0.72) / 0.2) : 0;
+      if (heath) c.lerp(c2.copy(heather), heath);
+      // pale stony shore just above lake level
+      const above = h - (t.lakeLevel ?? -1e9);
+      if (lakeNear && lakeNear[k] && above > -0.5 && above < 2.2) c.lerp(c2.copy(shore), Math.min(1, (2.2 - above) / 1.2) * 0.8);
       // steep ground shows rock
       const gx = (at(i + 1, j) - at(i - 1, j)) / (2 * FINE), gy = (at(i, j + 1) - at(i, j - 1)) / (2 * FINE);
-      const slope = Math.hypot(gx, gy);
-      c.lerp(c2.copy(rock), Math.min(0.85, Math.max(0, (slope - 0.42) * 2.2)));
+      const slope = slopes[k] = Math.hypot(gx, gy);
+      const rocky = Math.min(0.92, Math.max(0, (slope - 0.4) * 2.4));
+      c.lerp(c2.copy(rock), rocky);
+      gnd[k * 2] = rocky; gnd[k * 2 + 1] = heath * (1 - rocky);
       // hollows darker, ridges lighter: gives the hills their shape
       const R = 4;
       const around = (at(i + R, j) + at(i - R, j) + at(i, j + R) + at(i, j - R)) / 4;
@@ -304,6 +484,7 @@ export class LandscapeView {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('ground', new THREE.BufferAttribute(gnd, 2));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeVertexNormals();
     this.mesh = new THREE.Mesh(geo, this.terrainMaterial());
@@ -316,7 +497,10 @@ export class LandscapeView {
     const centre = new THREE.Vector3(WORLD / 2, t.base, -WORLD / 2);
     this.sun.target.position.copy(centre);
     this.sun.position.copy(centre).addScaledVector(SUN_DIR, 6000);
+    const sky = makeRng('sky:' + t.seed);
+    this.cloudShift.value.set(sky() * 50, sky() * 50); // each landscape gets its own clouds
     this.addTrees(t);
+    this.addProps(t);
     this.renderer.shadowMap.needsUpdate = true;
     // candidate spots for height labels along the thicker 50 m contours
     this.labelSpots = [];
@@ -329,7 +513,7 @@ export class LandscapeView {
   }
 
   addWater(t) {
-    if (this.water) { this.scene.remove(this.water); this.water.geometry.dispose(); this.water.material.dispose(); this.water = null; }
+    if (this.water) { this.scene.remove(this.water); this.water.geometry.dispose(); this.water = null; } // the material is kept for the next lake
     if (t.lakeLevel === undefined) return;
     // water only over the lake basin: quads of the fine mesh near lake cells, so it never shows past the shore
     const H = this.H, L = t.lakeLevel - 0.2;
@@ -341,22 +525,60 @@ export class LandscapeView {
       }
       return false;
     };
-    const verts = [];
+    const verts = [], depth = [];
     for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) {
       const lowest = Math.min(H[j * M + i], H[j * M + i + 1], H[(j + 1) * M + i], H[(j + 1) * M + i + 1]);
       if (lowest > L || !near(i, j)) continue;
       const xa = i * FINE, xb = (i + 1) * FINE, za = -j * FINE, zb = -(j + 1) * FINE;
       verts.push(xa, L, za, xb, L, za, xb, L, zb, xa, L, za, xb, L, zb, xa, L, zb);
+      const d = (ii, jj) => L - H[jj * M + ii];
+      depth.push(d(i, j), d(i + 1, j), d(i + 1, j + 1), d(i, j), d(i + 1, j + 1), d(i, j + 1));
     }
     if (!verts.length) return;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-    geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x3f6f9a, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.92 });
-    const w = new THREE.Mesh(geo, mat);
-    w.receiveShadow = true;
+    geo.setAttribute('depth', new THREE.Float32BufferAttribute(depth, 1));
+    const w = new THREE.Mesh(geo, this.waterMaterial());
     this.water = w;
     this.scene.add(w);
+  }
+
+  // Lake water: reflects the sky (more so when you look across it at a low angle), with small ripples,
+  // a glint of sun, and clearer brownish water in the shallows by the shore.
+  waterMaterial() {
+    if (this._waterMat) return this._waterMat;
+    return (this._waterMat = new THREE.ShaderMaterial({
+      fog: true, transparent: true,
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { top: { value: ZENITH }, bottom: { value: HORIZON }, sun: { value: SUN_DIR } }]),
+      vertexShader: `attribute float depth; varying float vDepth; varying vec3 vWorld;
+        #include <fog_pars_vertex>
+        void main() {
+          vDepth = depth; vWorld = (modelMatrix * vec4(position, 1.0)).xyz;
+          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `${SKY_GLSL}
+        varying float vDepth; varying vec3 vWorld;
+        #include <fog_pars_fragment>
+        void main() {
+          vec2 p = vWorld.xz;
+          vec3 n = normalize(vec3(
+            sin(p.x * 0.31 + p.y * 0.17) * 0.5 + sin(p.x * 0.83 - p.y * 0.61) * 0.3 + sin(p.y * 1.7 + p.x * 0.4) * 0.2,
+            40.0,
+            sin(p.y * 0.29 - p.x * 0.21) * 0.5 + sin(p.y * 0.77 + p.x * 0.66) * 0.3 + sin(p.x * 1.9 - p.y * 0.5) * 0.2));
+          vec3 v = normalize(vWorld - cameraPosition);
+          vec3 r = reflect(v, n); r.y = abs(r.y);
+          float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(-v, n), 0.0), 5.0);
+          float shallow = 1.0 - smoothstep(0.0, 2.5, vDepth);
+          vec3 body = mix(vec3(0.02, 0.06, 0.1), vec3(0.16, 0.16, 0.1), shallow);
+          vec3 c = mix(body, skyColour(r) * vec3(0.62, 0.7, 0.8), fresnel * 0.85);
+          gl_FragColor = vec4(c, mix(0.96, 0.55, shallow));
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }`,
+    }));
   }
 
   groundAt(x, y) {
@@ -364,6 +586,175 @@ export class LandscapeView {
     const i = Math.floor(gx), j = Math.floor(gy), fx = gx - i, fy = gy - j, H = this.H;
     const a = H[j * M + i], b = H[j * M + i + 1], c = H[(j + 1) * M + i], d = H[(j + 1) * M + i + 1];
     return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy;
+  }
+
+  // fine-mesh points within about 60 m of a lake (for the shore colour), or null when there is no lake
+  lakeNearness(t) {
+    if (t.lakeLevel === undefined) return null;
+    const near = new Uint8Array(M * M), R = 3;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      if (!t.lake[j * N + i]) continue;
+      for (let b = -R * UP; b <= R * UP; b++) for (let a = -R * UP; a <= R * UP; a++) {
+        const ii = i * UP + a, jj = j * UP + b;
+        if (ii >= 0 && jj >= 0 && ii < M && jj < M) near[jj * M + ii] = 1;
+      }
+    }
+    return near;
+  }
+
+  // Field walls and hedges, hedgerow trees, boulders under crags and flocks of sheep.
+  // These give a sense of size and distance. They are placed from the landscape's seed, so the same seed looks the same.
+  addProps(t) {
+    for (const p of this.props || []) { this.scene.remove(p.mesh); p.mesh.dispose(); }
+    this.props = [];
+    this.hidden = [];
+    const rng = makeRng('props:' + t.seed);
+    const { field, moorF, slopes } = this;
+    const shapes = this._propGeos ||= { hedge: hedge(), wall: wall(), boulders: [boulder(1), boulder(2), boulder(3)], sheep: sheep() };
+    const mat = this._treeMat ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+    const cellOf = (x, y) => Math.min(N - 1, Math.max(0, Math.round(y / CELL))) * N + Math.min(N - 1, Math.max(0, Math.round(x / CELL)));
+    const fineOf = (x, y) => Math.min(M - 1, Math.max(0, Math.round(y / FINE))) * M + Math.min(M - 1, Math.max(0, Math.round(x / FINE)));
+    const open = (x, y) => { const c = cellOf(x, y); return !t.woods[c] && !t.lake[c] && !t.streams.isStream[c]; };
+
+    // --- field boundaries: wherever neighbouring points of the fine mesh lie in different fields ---
+    const hedges = [], walls = [], hedgeTrees = [];
+    // where exactly a field edge crosses between two neighbouring points, found by halving, so walls follow it smoothly
+    const mid = (i0, j0, i1, j1) => {
+      let ax = i0 * FINE, ay = j0 * FINE, bx = i1 * FINE, by = j1 * FINE;
+      const fa = field[j0 * M + i0];
+      for (let n = 0; n < 5; n++) {
+        const mx = (ax + bx) / 2, my = (ay + by) / 2;
+        if (this.fieldAt(mx, my) === fa) { ax = mx; ay = my; } else { bx = mx; by = my; }
+      }
+      return [(ax + bx) / 2, (ay + by) / 2];
+    };
+    for (let j = 0; j < M - 1; j++) for (let i = 0; i < M - 1; i++) {
+      const a = field[j * M + i], b = field[j * M + i + 1], c = field[(j + 1) * M + i], d = field[(j + 1) * M + i + 1];
+      if (a === b && a === c && a === d) continue;
+      const ends = [];
+      if (a !== b) ends.push(mid(i, j, i + 1, j));
+      if (b !== d) ends.push(mid(i + 1, j, i + 1, j + 1));
+      if (c !== d) ends.push(mid(i, j + 1, i + 1, j + 1));
+      if (a !== c) ends.push(mid(i, j, i, j + 1));
+      const segs = ends.length === 2 ? [[ends[0], ends[1]]] : ends.map((e) => [e, [(i + 0.5) * FINE, (j + 0.5) * FINE]]);
+      const k = j * M + i, f = moorF[k];
+      // hedges on the low ground, stone walls further up, nothing on the open moor or steep ground
+      if (f > 0.66 || slopes[k] > 0.36) continue;
+      for (const [p, q] of segs) {
+        const mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+        if (!open(mx, my) || !open(p[0], p[1]) || !open(q[0], q[1])) continue;
+        const isHedge = f < 0.4;
+        (isHedge ? hedges : walls).push([p, q]);
+        if (isHedge && rng() < 0.03) hedgeTrees.push([mx, my]);
+      }
+    }
+    const X = new THREE.Vector3(1, 0, 0), dir = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pos = new THREE.Vector3(), m4 = new THREE.Matrix4(), col = new THREE.Color();
+    const addLines = (list, geo, height, width, tint) => {
+      if (!list.length) return;
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length), spots = new Float32Array(list.length * 2);
+      list.forEach(([p, r], n) => {
+        const g0 = this.groundAt(p[0], p[1]), g1 = this.groundAt(r[0], r[1]);
+        dir.set(r[0] - p[0], g1 - g0, -(r[1] - p[1]));
+        const len = dir.length();
+        q.setFromUnitVectors(X, dir.normalize());
+        const hgt = height * (0.85 + rng() * 0.3);
+        sc.set(len + width * 0.6, hgt, width);
+        pos.set((p[0] + r[0]) / 2, (g0 + g1) / 2 - 0.25, -(p[1] + r[1]) / 2);
+        m4.compose(pos, q, sc);
+        mesh.setMatrixAt(n, m4);
+        mesh.setColorAt(n, col.setScalar(tint + rng() * 0.2));
+        spots[n * 2] = pos.x; spots[n * 2 + 1] = pos.z;
+      });
+      this.addProp(mesh, spots, 40, false);
+    };
+    addLines(hedges, shapes.hedge, 2.0, 1.8, 0.85);
+    addLines(walls, shapes.wall, 1.35, 0.7, 0.9);
+
+    // --- things dotted about: one InstancedMesh per shape ---
+    const scatter = (geo, list, radius, shadows) => {
+      if (!list.length) return;
+      const mesh = new THREE.InstancedMesh(geo, mat, list.length), spots = new Float32Array(list.length * 2);
+      list.forEach(([x, y, size, sink = 0.1, tint = 1], n) => {
+        q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rng() * Math.PI * 2);
+        pos.set(x, this.groundAt(x, y) - sink * size, -y);
+        sc.set(size, size, size);
+        mesh.setMatrixAt(n, m4.compose(pos, q, sc));
+        mesh.setColorAt(n, col.setRGB(tint * (0.9 + rng() * 0.2), tint * (0.9 + rng() * 0.2), tint * (0.88 + rng() * 0.2)));
+        spots[n * 2] = x; spots[n * 2 + 1] = -y;
+      });
+      this.addProp(mesh, spots, radius, shadows);
+    };
+
+    // hedgerow trees (the oak shapes from the woods)
+    const oaks = this._treeGeos[2];
+    oaks.forEach((geo, v) => {
+      scatter(geo, hedgeTrees.filter((_, n) => n % oaks.length === v).map(([x, y]) => [x, y, 12 + rng() * 8, 0.02]), 25, true);
+    });
+
+    // boulders: tumbled below crags, and a few out on the high moor
+    const stones = [];
+    if (t.cliff) for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
+      const k = j * N + i;
+      if (!t.cliff[k]) continue;
+      const gx = (t.h[k + 1] - t.h[k - 1]) / (2 * CELL), gy = (t.h[k + N] - t.h[k - N]) / (2 * CELL), gl = Math.hypot(gx, gy) || 1;
+      for (let n = 0, count = 2 + Math.floor(rng() * 4); n < count; n++) {
+        const d = 15 + rng() * 45, side = (rng() - 0.5) * 30; // downhill of the crag, spread along it
+        const x = i * CELL - (gx / gl) * d - (gy / gl) * side, y = j * CELL - (gy / gl) * d + (gx / gl) * side;
+        if (open(x, y)) stones.push([x, y, 0.8 + rng() * rng() * 4, 0.15]);
+      }
+    }
+    for (let n = 0; n < 2500; n++) {
+      const x = rng() * WORLD, y = rng() * WORLD, k = fineOf(x, y);
+      if (moorF[k] > 0.62 && rng() < 0.5 && open(x, y)) stones.push([x, y, 0.6 + rng() * 1.8, 0.2]);
+    }
+    shapes.boulders.forEach((geo, v) => scatter(geo, stones.filter((_, n) => n % 3 === v), 12, false));
+
+    // sheep, in loose flocks on the grass
+    const flock = [];
+    for (let tries = 0, flocks = 0; tries < 400 && flocks < 30; tries++) {
+      const cx = 300 + rng() * (WORLD - 600), cy = 300 + rng() * (WORLD - 600), k = fineOf(cx, cy);
+      if (moorF[k] > 0.8 || slopes[k] > 0.3 || !open(cx, cy)) continue;
+      flocks++;
+      for (let n = 0, size = 5 + Math.floor(rng() * 12); n < size; n++) {
+        const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * 45, x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+        if (open(x, y) && slopes[fineOf(x, y)] < 0.4) flock.push([x, y, 0.9 + rng() * 0.25, 0.02]);
+      }
+    }
+    scatter(shapes.sheep, flock, 20, false);
+  }
+
+  addProp(mesh, spots, radius, shadows) {
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.props.push({ mesh, spots, radius, shadows });
+    this.scene.add(mesh);
+  }
+
+  // Don't let a wall, sheep or tree sit right in front of the viewer and block the view:
+  // hide any within a few metres of the eye, and put back the ones hidden for the last view.
+  clearAround(x, z) {
+    const m4 = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    let shadowsChanged = false;
+    for (const h of this.hidden) {
+      h.prop.mesh.setMatrixAt(h.n, h.matrix);
+      h.prop.mesh.instanceMatrix.needsUpdate = true;
+      shadowsChanged ||= h.prop.shadows;
+    }
+    this.hidden = [];
+    for (const prop of this.props) {
+      const s = prop.spots, r2 = prop.radius * prop.radius;
+      for (let n = 0; n < s.length / 2; n++) {
+        const dx = s[n * 2] - x, dz = s[n * 2 + 1] - z;
+        if (dx * dx + dz * dz > r2) continue;
+        prop.mesh.getMatrixAt(n, m4);
+        this.hidden.push({ prop, n, matrix: m4.clone() });
+        prop.mesh.setMatrixAt(n, zero);
+        prop.mesh.instanceMatrix.needsUpdate = true;
+        shadowsChanged ||= prop.shadows;
+      }
+    }
+    if (shadowsChanged) this.renderer.shadowMap.needsUpdate = true;
   }
 
   addTrees(t) {
@@ -417,6 +808,7 @@ export class LandscapeView {
     const mid = pin.sky ? (Math.max(...pin.sky) + Math.min(...pin.sky)) / 2 : 0;
     const pitch = Math.max(-8, Math.min(6, mid * 0.6 - 2)) * Math.PI / 180;
     this.camera.position.set(pin.x, eye, -pin.y);
+    if (this.props) this.clearAround(pin.x, -pin.y);
     this.sky.position.copy(this.camera.position);
     const dir = new THREE.Vector3(Math.sin(a) * Math.cos(pitch), Math.sin(pitch), -Math.cos(a) * Math.cos(pitch));
     this.camera.lookAt(this.camera.position.clone().add(dir));
