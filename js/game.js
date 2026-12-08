@@ -373,7 +373,7 @@ for (const b of document.querySelectorAll('[data-mode]')) {
     if (b.dataset.mode === state.mode) return;
     state.mode = b.dataset.mode;
     try { localStorage.setItem('contour-mode', state.mode); } catch { /* ignore */ }
-    startLevel(state.track, state.level, state.seed);
+    startLevel(state.track, state.level); // a fresh landscape for the new game
   });
 }
 for (const b of document.querySelectorAll('[data-track]')) {
