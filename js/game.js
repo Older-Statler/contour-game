@@ -21,6 +21,7 @@ const state = {
   round: 0, answered: false, levelScore: 0, pins: [],
 };
 
+const MEDALS = ['🥇', '🥈', '🥉'];
 const currentLevel = () => levelsFor(state.track)[state.level - 1];
 
 function readUrl() {
@@ -90,9 +91,8 @@ function showLevelEnd() {
     ? (state.track === 'scouts' ? 'That was the last Scouts level. Ready for the Explorers track?' : 'That was the last level. Try a new landscape for more practice.')
     : `Next: Level ${lv.number + 1}, ${levels[lv.number].name}.`;
   if (teams.enabled) {
-    const medal = ['🥇', '🥈', '🥉'];
     $('card-sub').textContent += '  Team standings: ' + teams.ranked()
-      .map((t, i) => `${medal[i] || (i + 1) + '.'} ${t.name} ${t.score}`).join(',  ');
+      .map((t, i) => `${MEDALS[i] || (i + 1) + '.'} ${t.name} ${t.score}`).join(',  ');
   }
   $('card-again').hidden = false;
   $('card-again').onclick = () => { $('card').hidden = true; startLevel(state.track, state.level); };
@@ -291,13 +291,12 @@ function renderTeams() {
 function renderBoard() {
   const rows = $('board-rows');
   rows.innerHTML = '';
-  const medal = ['🥇', '🥈', '🥉'];
   const ranked = teams.ranked();
   ranked.forEach((t, i) => {
     const tr = document.createElement('tr');
     if (i === 0 && t.score > 0) tr.className = 'top';
     const pct = t.played ? Math.round((100 * t.correct) / t.played) + '%' : '-';
-    for (const [cls, txt] of [['rank', medal[i] || String(i + 1)], ['', t.name], ['pts', t.score], ['', t.played], ['', pct]]) {
+    for (const [cls, txt] of [['rank', MEDALS[i] || String(i + 1)], ['', t.name], ['pts', t.score], ['', t.played], ['', pct]]) {
       const td = document.createElement('td'); td.className = cls; td.textContent = txt; tr.appendChild(td);
     }
     rows.appendChild(tr);
@@ -399,9 +398,17 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault(); next();
   }
 });
+// Resizing fires many events a second (dragging a window, plugging in a projector);
+// redraw the map and the 3D view(s) once per frame at most rather than for every event.
+let resizeQueued = false;
 window.addEventListener('resize', () => {
-  map.resize(); view.resize();
-  if (!$('thumbs').hidden) buildThumbs();
+  if (resizeQueued) return;
+  resizeQueued = true;
+  requestAnimationFrame(() => {
+    resizeQueued = false;
+    map.resize(); view.resize();
+    if (!$('thumbs').hidden) buildThumbs();
+  });
 });
 window.addEventListener('hashchange', () => {
   const { lv, seed } = readUrl();

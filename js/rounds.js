@@ -109,6 +109,7 @@ export function makeRound(t, roundSeed, opts = {}) {
       aimed = inMap(tx, ty, 50);
     }
     if (!inMap(x, y, 300) || (!aimed && !looksIntoMap(x, y, heading))) continue;
+    if (isWood(t, x, y)) continue; // can't see out of a wood (cheap check before the skyline)
     const sky = skyline(t, x, y, heading, FOV);
     const seen = t.lakeLevel !== undefined ? featuresSeen(t, x, y, heading, sky.eye) : 0;
     const score = interest(t, x, y, heading, sky, seen >= 10);
@@ -123,7 +124,7 @@ export function makeRound(t, roundSeed, opts = {}) {
     const ang = rand(0, Math.PI * 2), dist = rand(320, 600);
     const x = correct.x + Math.cos(ang) * dist, y = correct.y + Math.sin(ang) * dist;
     const heading = opts.sameHeading ? correct.heading : (correct.heading + rand(-40, 40) + 360) % 360;
-    if (!inMap(x, y, 180) || !looksIntoMap(x, y, heading)) continue;
+    if (!inMap(x, y, 180) || !looksIntoMap(x, y, heading) || isWood(t, x, y)) continue;
     const sky = skyline(t, x, y, heading, FOV);
     if (interest(t, x, y, heading, sky) < 0) continue;
     const diff = rms(sky, correct.sky);
@@ -142,10 +143,10 @@ export function makeRound(t, roundSeed, opts = {}) {
     const x = rand(MAP_MIN + 250, MAP_MAX - 250), y = rand(MAP_MIN + 250, MAP_MAX - 250);
     const heading = opts.sameHeading ? correct.heading : rand(0, 360);
     if (!inMap(x, y, 250) || !looksIntoMap(x, y, heading)) continue;
+    if (isWood(t, x, y)) continue;
     if ([...pins, ...wrong].some((p) => Math.hypot(p.x - x, p.y - y) < (relaxed ? 450 : 650))) continue;
     const sky = skyline(t, x, y, heading, FOV);
     if (!relaxed && interest(t, x, y, heading, sky) < 0) continue;
-    if (relaxed && isWood(t, x, y)) continue;
     const diff = rms(sky, correct.sky);
     if (diff < (relaxed ? wrongMin - 0.8 : wrongMin)) continue;
     wrong.push({ x, y, heading, sky, diff });

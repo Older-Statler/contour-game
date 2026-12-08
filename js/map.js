@@ -1,6 +1,6 @@
 // Draws an Ordnance Survey style map (look only, no OS data) of the central 3 km square.
 
-import { MAP_MIN, MAP_MAX, CONTOUR_INTERVAL, N, CELL, GRID_E0, GRID_N0, heightAt, traceContours, findPeaks } from './terrain.js';
+import { MAP_MIN, MAP_MAX, CONTOUR_INTERVAL, N, CELL, GRID_E0, GRID_N0, heightAt, findPeaks } from './terrain.js';
 
 const SPAN = MAP_MAX - MAP_MIN;
 const COLOURS = {
@@ -39,7 +39,7 @@ export class MapView {
 
   setTerrain(t) {
     this.terrain = t;
-    this.contours = traceContours(t);
+    this.contours = t.contours;
     // keep spot heights clear of the scale bar in the bottom-left corner
     this.peaks = findPeaks(t, 8).filter((p) => !(p.x < MAP_MIN + 1800 && p.y < MAP_MIN + 280) && !(t.lake && nearLake(t, p.x, p.y))).slice(0, 5);
     this.base = null; // cached drawing of the map without pins
