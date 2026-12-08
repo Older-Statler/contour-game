@@ -6,11 +6,11 @@ Designed for a laptop on a projector. It runs fully offline: no internet needed 
 
 ## Playing
 
-Pick a mode at the top: **Find the pin** (see the view, pick the pin on the map) or **Find the view** (one marked pin on the map, pick which of four views you'd see from it). Find the view trains reading the map into a picture of the ground.
+Pick a mode at the top: **Find pin** (see the view, pick the pin on the map), **Find view** (one marked pin on the map, pick which of four views you'd see from it), or **Grid ref** (no pins: you're given a 6-figure grid reference and a direction, and pick the view). Find view trains reading the map into a picture of the ground; Grid ref adds grid references. Every answer also gives the correct pin's grid reference, and the map edges have 100 m ticks for counting tenths.
 
 Pick a track: **Scouts** (ages 10 to 14) or **Explorers** (14 to 18). Each track has six levels, each teaching one landform before testing it: a single hill, valleys, spurs, saddles, steep and gentle slopes, then everything together. A level is 5 rounds on one landscape, then shows a score and moves on.
 
-Explorers get harder rounds: the nearly-right and wrong pins look more like the real view, the ground is busier, there are fewer woods to use as landmarks, and fewer contours are labelled.
+Explorers get harder rounds: pins have no arrows and the direction is given as a compass bearing (all four pins face that bearing, so they must orient the map), the nearly-right and wrong pins look more like the real view, the ground is busier, there are fewer woods to use as landmarks, and fewer contours are labelled.
 
 
 - Click a pin on the map, or press **A**, **B**, **C** or **D**.

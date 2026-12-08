@@ -315,3 +315,13 @@ export function skyline(t, x, y, headingDeg, fovDeg = 70, samples = 29, range = 
   out.eye = eye;
   return out;
 }
+
+// ---------- grid references (made-up OS-style numbers: 1 km squares 42-44 east, 17-19 north) ----------
+export const GRID_E0 = 42, GRID_N0 = 17;
+// 6-figure grid reference, e.g. "428 183": easting first ("along the corridor"), then northing ("up the stairs")
+export function gridRef(x, y) {
+  const e = Math.floor((GRID_E0 + (x - MAP_MIN) / 1000) * 10);
+  const n = Math.floor((GRID_N0 + (y - MAP_MIN) / 1000) * 10);
+  return `${e} ${n}`;
+}
+export const bearing3 = (deg) => String(Math.round(((deg % 360) + 360) % 360) % 360).padStart(3, '0') + '°';

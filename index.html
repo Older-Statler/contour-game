@@ -11,8 +11,9 @@
     <h1>Contour Challenge</h1>
     <div class="status">
       <div class="tracks" role="group" aria-label="Game mode">
-        <button type="button" data-mode="pin" title="Look at the view, find the pin on the map">Find the pin</button>
-        <button type="button" data-mode="view" title="Look at the pin on the map, find the view">Find the view</button>
+        <button type="button" data-mode="pin" title="Look at the view, find the pin on the map">Find pin</button>
+        <button type="button" data-mode="view" title="Look at the pin on the map, find the view">Find view</button>
+        <button type="button" data-mode="grid" title="Use a 6-figure grid reference to find where you are, then the view">Grid ref</button>
       </div>
       <div class="tracks" role="group" aria-label="Track">
         <button type="button" data-track="scouts">Scouts</button>
@@ -21,7 +22,7 @@
       <select id="level" aria-label="Level"></select>
       <span id="round"></span>
       <span id="score">0 pts</span>
-      <button id="new-land" type="button">New landscape</button>
+      <button id="new-land" type="button" title="Make a new landscape for this level">New map</button>
       <button id="open-teams" type="button">Teams</button>
       <button id="open-board" type="button">Leaderboard</button>
     </div>

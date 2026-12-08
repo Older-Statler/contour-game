@@ -46,7 +46,8 @@ export const TRACKS = {
   explorers: {
     name: 'Explorers',
     // closer decoys, fewer woods, busier ground, fewer contour labels
-    round: { near: 2.4, wrongMin: 3.5 },
+    round: { near: 2.4, wrongMin: 3.5, sameHeading: true },
+    bearings: true, // a compass bearing instead of arrows on the pins
     terrain: { noise: 24, woods: 0.55, busy: true },
     labels: 'few',
   },

@@ -6,6 +6,7 @@ import { MAP_MIN, MAP_MAX, skyline, heightAt, isWood } from './terrain.js';
 const FOV = 70;
 
 function inMap(x, y, margin) {
+  if (x < MAP_MIN + 1900 && y < MAP_MIN + 380) return false; // keep pins off the scale bar
   return x > MAP_MIN + margin && x < MAP_MAX - margin && y > MAP_MIN + margin && y < MAP_MAX - margin;
 }
 
@@ -66,7 +67,7 @@ export function makeRound(t, roundSeed, opts = {}) {
   for (let tries = 0; tries < 150 || (!correct && tries < 2000); tries++) {
     const x = rand(MAP_MIN + 300, MAP_MAX - 300), y = rand(MAP_MIN + 300, MAP_MAX - 300);
     const heading = rand(0, 360);
-    if (!looksIntoMap(x, y, heading)) continue;
+    if (!inMap(x, y, 300) || !looksIntoMap(x, y, heading)) continue;
     const sky = skyline(t, x, y, heading, FOV);
     const score = interest(t, x, y, heading, sky);
     if (score < 0) continue;
@@ -79,7 +80,7 @@ export function makeRound(t, roundSeed, opts = {}) {
   for (let tries = 0; tries < 200; tries++) {
     const ang = rand(0, Math.PI * 2), dist = rand(320, 600);
     const x = correct.x + Math.cos(ang) * dist, y = correct.y + Math.sin(ang) * dist;
-    const heading = (correct.heading + rand(-40, 40) + 360) % 360;
+    const heading = opts.sameHeading ? correct.heading : (correct.heading + rand(-40, 40) + 360) % 360;
     if (!inMap(x, y, 180) || !looksIntoMap(x, y, heading)) continue;
     const sky = skyline(t, x, y, heading, FOV);
     if (interest(t, x, y, heading, sky) < 0) continue;
@@ -97,8 +98,8 @@ export function makeRound(t, roundSeed, opts = {}) {
   for (let tries = 0; tries < 3000 && wrong.length < 2; tries++) {
     const relaxed = tries > 1200; // fall back to looser rules on awkward landscapes
     const x = rand(MAP_MIN + 250, MAP_MAX - 250), y = rand(MAP_MIN + 250, MAP_MAX - 250);
-    const heading = rand(0, 360);
-    if (!looksIntoMap(x, y, heading)) continue;
+    const heading = opts.sameHeading ? correct.heading : rand(0, 360);
+    if (!inMap(x, y, 250) || !looksIntoMap(x, y, heading)) continue;
     if ([...pins, ...wrong].some((p) => Math.hypot(p.x - x, p.y - y) < (relaxed ? 450 : 650))) continue;
     const sky = skyline(t, x, y, heading, FOV);
     if (!relaxed && interest(t, x, y, heading, sky) < 0) continue;
@@ -111,8 +112,8 @@ export function makeRound(t, roundSeed, opts = {}) {
   // last resort on very plain landscapes: any open spot well away from the others
   for (let tries = 0; tries < 2000 && pins.length + wrong.length < 4; tries++) {
     const x = rand(MAP_MIN + 200, MAP_MAX - 200), y = rand(MAP_MIN + 200, MAP_MAX - 200);
-    const heading = rand(0, 360);
-    if (isWood(t, x, y) || !looksIntoMap(x, y, heading)) continue;
+    const heading = opts.sameHeading ? correct.heading : rand(0, 360);
+    if (isWood(t, x, y) || !inMap(x, y, 200) || !looksIntoMap(x, y, heading)) continue;
     if ([...pins, ...wrong].some((p) => Math.hypot(p.x - x, p.y - y) < 400)) continue;
     const sky = skyline(t, x, y, heading, FOV);
     const diff = rms(sky, correct.sky);

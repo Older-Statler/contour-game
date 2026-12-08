@@ -1,11 +1,11 @@
 // Wires the map, the 3D view, the levels and the buttons together.
 
-import { generateTerrain } from './terrain.js';
+import { generateTerrain, gridRef, bearing3 } from './terrain.js';
 import { makeRound } from './rounds.js';
 import { MapView } from './map.js';
 import { LandscapeView } from './view3d.js';
 import { randomSeed } from './rng.js';
-import { describe, explainCorrect, explainDifference, clues } from './explain.js';
+import { describe, explainCorrect, explainDifference, clues, compassWord } from './explain.js';
 import { TRACKS, ROUNDS_PER_LEVEL, levelsFor, parseLevel } from './levels.js';
 import { Teams } from './teams.js';
 
@@ -15,7 +15,7 @@ const view = new LandscapeView($('view'));
 const teams = new Teams();
 
 const state = {
-  mode: (() => { try { return localStorage.getItem('contour-mode') === 'view' ? 'view' : 'pin'; } catch { return 'pin'; } })(),
+  mode: (() => { try { const m = localStorage.getItem('contour-mode'); return ['view', 'grid'].includes(m) ? m : 'pin'; } catch { return 'pin'; } })(),
   track: 'scouts', level: 1, seed: null,
   round: 0, answered: false, levelScore: 0, pins: [],
 };
@@ -110,7 +110,12 @@ function newRound() {
   const r = makeRound(map.terrain, state.round, TRACKS[state.track].round);
   state.pins = r.pins;
   state.correct = r.correct;
-  state.facts = new Map(r.pins.map((p) => [p, describe(map.terrain, p, map.peaks)]));
+  const bearings = !!TRACKS[state.track].bearings;
+  state.facts = new Map(r.pins.map((p) => {
+    const f = describe(map.terrain, p, map.peaks);
+    if (bearings) f.facing = `${bearing3(p.heading)} (${f.facing})`;
+    return [p, f];
+  }));
   state.clues = clues(state.facts.get(r.correct));
   state.cluesShown = 0;
   $('clue').hidden = false;
@@ -118,18 +123,29 @@ function newRound() {
   setContours(false);
   $('contours').hidden = true;
   map.markOnly = state.mode === 'view' ? r.correct : null;
+  map.hidePins = state.mode === 'grid';
+  map.arrows = !bearings;
   map.setPins(r.pins);
   view.showFrom(r.correct);
-  if (state.mode === 'view') {
+  const facing = bearings ? `looking on a bearing of ${bearing3(r.correct.heading)}` : `facing ${compassWord(r.correct.heading)}`;
+  const tip = 'Tip: ' + currentLevel().tip;
+  if (state.mode === 'grid') {
+    $('view-label').textContent = 'Four views: which one do you see?';
+    setFeedback(`You're standing at grid ref ${gridRef(r.correct.x, r.correct.y)}, ${facing}. Which view do you see?`, '',
+      'Tip: eastings first (along the corridor), then northings (up the stairs). Each square is 1 km; the edge ticks are every 100 m.');
+    buildThumbs();
+  } else if (state.mode === 'view') {
     $('view-label').textContent = 'Four views: which one is from the marked pin?';
-    setFeedback('Look at the ? pin on the map and its arrow. Which view would you see from there?', '',
-      'Tip: ' + currentLevel().tip);
+    setFeedback(bearings
+      ? `Look at the ? pin on the map. You're ${facing}. Which view do you see?`
+      : 'Look at the ? pin on the map and its arrow. Which view would you see from there?', '', tip);
     buildThumbs();
   } else {
     $('thumbs').hidden = true;
     $('view-label').textContent = 'The view you need to find';
-    setFeedback('Which pin shows where this view was seen from, looking the way its arrow points?', '',
-      'Tip: ' + currentLevel().tip);
+    setFeedback(bearings
+      ? `This view is ${facing}. Which pin was it seen from?`
+      : 'Which pin shows where this view was seen from, looking the way its arrow points?', '', tip);
   }
   showTurn();
   $('next').hidden = true;
@@ -188,15 +204,18 @@ function answer(pin) {
   map.viewing = state.correct;
   const c = state.correct.label;
   const cf = state.facts.get(state.correct);
-  const viewMode = state.mode === 'view';
+  const viewMode = state.mode !== 'pin';
+  const spot = state.mode === 'grid' ? `grid ref ${gridRef(state.correct.x, state.correct.y)}` : 'the marked pin';
   const thing = viewMode ? 'view' : 'pin';
-  const why = viewMode ? explainCorrect(cf, `From the marked pin (${c})`) : explainCorrect(cf);
+  const ref = `(grid ref ${gridRef(state.correct.x, state.correct.y)})`;
+  const why = viewMode ? explainCorrect(cf, `From ${spot} (pin ${c})`) : explainCorrect(cf, `From pin ${c} ${ref}`);
   const diff = (p) => viewMode
-    ? explainDifference(state.facts.get(p), cf, `View ${p.label} was taken where`, 'from the marked pin')
+    ? explainDifference(state.facts.get(p), cf, `View ${p.label} was taken where`, `from ${spot}`)
     : explainDifference(state.facts.get(p), cf);
   map.markOnly = null;
+  map.hidePins = false;
   $('thumbs').hidden = true;
-  if (viewMode) $('view-label').textContent = `View ${c}: the view from the marked pin`;
+  if (viewMode) $('view-label').textContent = `View ${c}: the view from ${spot}`;
   map.sightLines = { from: state.correct, hills: cf.hills };
   $('clue').hidden = true;
   const team = teams.current();

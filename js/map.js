@@ -1,6 +1,6 @@
 // Draws an Ordnance Survey style map (look only, no OS data) of the central 3 km square.
 
-import { MAP_MIN, MAP_MAX, CONTOUR_INTERVAL, N, CELL, heightAt, traceContours, findPeaks } from './terrain.js';
+import { MAP_MIN, MAP_MAX, CONTOUR_INTERVAL, N, CELL, GRID_E0, GRID_N0, heightAt, traceContours, findPeaks } from './terrain.js';
 
 const SPAN = MAP_MAX - MAP_MIN;
 const COLOURS = {
@@ -113,7 +113,18 @@ export class MapView {
     // grid: 1 km squares with made-up grid numbers
     c.strokeStyle = COLOURS.grid; c.lineWidth = Math.max(1, s / 700);
     c.fillStyle = COLOURS.gridText; c.font = `600 ${Math.round(s / 48)}px system-ui, sans-serif`;
-    const e0 = 42, n0 = 17;
+    const e0 = GRID_E0, n0 = GRID_N0;
+    // 100 m ticks along the edges, to help count tenths of a square for 6-figure grid references
+    c.save(); c.lineWidth = 1.2;
+    for (let k = 1; k < 30; k++) {
+      if (k % 10 === 0) continue;
+      const p = (k / 30) * s, len = k % 5 === 0 ? s / 70 : s / 120;
+      c.beginPath();
+      c.moveTo(p, 0); c.lineTo(p, len); c.moveTo(p, s); c.lineTo(p, s - len);
+      c.moveTo(0, p); c.lineTo(len, p); c.moveTo(s, p); c.lineTo(s - len, p);
+      c.stroke();
+    }
+    c.restore();
     for (let km = 0; km <= 3; km++) {
       const p = (km / 3) * s;
       c.beginPath(); c.moveTo(p, 0); c.lineTo(p, s); c.stroke();
@@ -233,6 +244,7 @@ export class MapView {
       c.restore();
     }
     for (const p of this.pins) {
+      if (this.hidePins && !this.reveal) continue; // "grid ref": no pins until the answer
       if (this.markOnly && !this.reveal && p !== this.markOnly) continue; // "find the view": only the marked pin
       const x = this.px(p.x), y = this.py(p.y), a = (p.heading * Math.PI) / 180;
       const col = this.pinColour(p);
@@ -246,16 +258,19 @@ export class MapView {
         c.lineTo(x + Math.sin(a + half) * len, y - Math.cos(a + half) * len);
         c.closePath(); c.fill(); c.stroke();
       }
-      const al = r * 2.6;
+      const showArrow = this.reveal || this.arrows !== false;
+      const al = showArrow ? r * 2.6 : 0;
       const ex = x + Math.sin(a) * al, ey = y - Math.cos(a) * al;
       c.strokeStyle = col; c.fillStyle = col; c.lineWidth = Math.max(2.5, s / 260);
       c.beginPath(); c.moveTo(x, y); c.lineTo(ex, ey); c.stroke();
-      const hw = r * 0.55;
-      c.beginPath();
-      c.moveTo(ex + Math.sin(a) * hw, ey - Math.cos(a) * hw);
-      c.lineTo(ex + Math.sin(a + 2.2) * hw, ey - Math.cos(a + 2.2) * hw);
-      c.lineTo(ex + Math.sin(a - 2.2) * hw, ey - Math.cos(a - 2.2) * hw);
-      c.closePath(); c.fill();
+      const hw = showArrow ? r * 0.55 : 0;
+      if (hw) {
+        c.beginPath();
+        c.moveTo(ex + Math.sin(a) * hw, ey - Math.cos(a) * hw);
+        c.lineTo(ex + Math.sin(a + 2.2) * hw, ey - Math.cos(a + 2.2) * hw);
+        c.lineTo(ex + Math.sin(a - 2.2) * hw, ey - Math.cos(a - 2.2) * hw);
+        c.closePath(); c.fill();
+      }
       // pin head
       c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2);
       c.fillStyle = col; c.fill();
