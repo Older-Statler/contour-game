@@ -16,6 +16,45 @@ function looksIntoMap(x, y, heading) {
   return inMap(x + Math.sin(a) * 1300, y + Math.cos(a) * 1300, 100);
 }
 
+const CX = (MAP_MIN + MAP_MAX) / 2;
+
+// How far a spot is from the nearest map edge
+function edgeDist(x, y) {
+  return Math.min(x - MAP_MIN, MAP_MAX - x, y - MAP_MIN, MAP_MAX - y);
+}
+
+// Degrees between a heading and the direction to the middle of the map (0 = facing the middle)
+function offCentre(x, y, heading) {
+  const toC = Math.atan2(CX - x, CX - y) * 180 / Math.PI;
+  return Math.abs(((heading - toC + 540) % 360) - 180);
+}
+
+// An "edge" pin stands in the outer band of the map and looks in across it,
+// so the hills in the middle shape (and block) the view.
+const EDGE_BAND = 750;
+function isEdgeInward(x, y, heading) {
+  return edgeDist(x, y) < EDGE_BAND && offCentre(x, y, heading) < 50;
+}
+
+// A random spot in the outer band, facing roughly towards the middle
+function edgeSpot(rand, margin) {
+  const side = Math.floor(rand(0, 4));
+  const along = rand(MAP_MIN + margin, MAP_MAX - margin), inset = rand(margin, EDGE_BAND);
+  const x = side === 0 ? MAP_MIN + inset : side === 1 ? MAP_MAX - inset : along;
+  const y = side === 2 ? MAP_MIN + inset : side === 3 ? MAP_MAX - inset : along;
+  const toC = Math.atan2(CX - x, CX - y) * 180 / Math.PI;
+  return { x, y, heading: (toC + rand(-30, 30) + 360) % 360 };
+}
+
+// A random spot in the outer band where a fixed heading looks in across the map
+function edgeSpotFacing(rand, margin, heading) {
+  for (let k = 0; k < 20; k++) {
+    const s = edgeSpot(rand, margin);
+    if (offCentre(s.x, s.y, heading) < 50) return { x: s.x, y: s.y, heading };
+  }
+  return null;
+}
+
 function rms(a, b) {
   let s = 0;
   for (let i = 0; i < a.length; i++) s += (a[i] - b[i]) ** 2;
@@ -84,39 +123,50 @@ export function featuresSeen(t, x, y, heading, eye) {
 
 // opts.near: how different the nearly-right view is (skyline difference in degrees, higher = easier to rule out)
 // opts.wrongMin: how different the wrong views must be
+// Every other round (2nd and 4th of a level) puts the answer near the map edge looking in;
+// the other rounds keep one of the wrong pins there, so each round mixes middle and edge pins.
 export function makeRound(t, roundSeed, opts = {}) {
   const nearTarget = opts.near ?? 3.0;
   const nearLo = nearTarget - 0.8, nearHi = nearTarget + 1.2;
   const wrongMin = opts.wrongMin ?? 4;
   const rng = makeRng('round:' + t.seed + ':' + roundSeed);
   const rand = (a, b) => a + rng() * (b - a);
+  const edgeRound = roundSeed % 2 === 0; // game rounds count 1-5, so rounds 2 and 4
 
   // 1. The correct viewpoint: the most interesting of a batch of random spots.
   // On the crags level, half the spots are chosen to look towards a lake or crag.
   let correct = null;
-  const targets = [];
-  if (t.lakeLevel !== undefined) {
-    for (let k = 0; k < N * N; k++) if (t.lake[k] || t.cliff[k]) targets.push(k);
-  }
-  for (let tries = 0; tries < (targets.length ? 320 : 150) || (!correct && tries < 2000); tries++) {
-    let x = rand(MAP_MIN + 300, MAP_MAX - 300), y = rand(MAP_MIN + 300, MAP_MAX - 300);
-    let heading = rand(0, 360), aimed = false;
-    if (targets.length && tries % 2 === 0) {
-      const k = targets[Math.floor(rng() * targets.length)];
-      const tx = (k % N) * CELL, ty = Math.floor(k / N) * CELL, a = rand(0, Math.PI * 2), d = rand(350, 1300);
-      x = tx + Math.sin(a) * d; y = ty + Math.cos(a) * d;
-      heading = ((Math.atan2(tx - x, ty - y) * 180 / Math.PI) + rand(-22, 22) + 360) % 360;
-      aimed = inMap(tx, ty, 50);
+  // an edge round tries edge spots first and only falls back to anywhere if none is readable
+  const findCorrect = (edgeOnly) => {
+    const targets = [];
+    if (t.lakeLevel !== undefined) {
+      for (let k = 0; k < N * N; k++) if (t.lake[k] || t.cliff[k]) targets.push(k);
     }
-    if (!inMap(x, y, 300) || (!aimed && !looksIntoMap(x, y, heading))) continue;
-    if (isWood(t, x, y)) continue; // can't see out of a wood (cheap check before the skyline)
-    const sky = skyline(t, x, y, heading, FOV);
-    const seen = t.lakeLevel !== undefined ? featuresSeen(t, x, y, heading, sky.eye) : 0;
-    const score = interest(t, x, y, heading, sky, seen >= 10);
-    if (score < 0) continue;
-    let s2 = score + rng() * 1.5 + Math.min(seen, 40) * 0.5;
-    if (!correct || s2 > correct.score) correct = { x, y, heading, sky, score: s2 };
-  }
+    for (let tries = 0; tries < (targets.length ? 320 : 150) || (!correct && tries < (edgeOnly ? 1500 : 2000)); tries++) {
+      let x = rand(MAP_MIN + 300, MAP_MAX - 300), y = rand(MAP_MIN + 300, MAP_MAX - 300);
+      let heading = rand(0, 360), aimed = false;
+      if (edgeOnly) ({ x, y, heading } = edgeSpot(rand, 300));
+      if (targets.length && tries % 2 === 0) {
+        const k = targets[Math.floor(rng() * targets.length)];
+        const tx = (k % N) * CELL, ty = Math.floor(k / N) * CELL, a = rand(0, Math.PI * 2), d = rand(350, 1300);
+        x = tx + Math.sin(a) * d; y = ty + Math.cos(a) * d;
+        heading = ((Math.atan2(tx - x, ty - y) * 180 / Math.PI) + rand(-22, 22) + 360) % 360;
+        aimed = inMap(tx, ty, 50);
+      }
+      if (!inMap(x, y, 300) || (!aimed && !looksIntoMap(x, y, heading))) continue;
+      if (edgeOnly && !isEdgeInward(x, y, heading)) continue;
+      if (isWood(t, x, y)) continue; // can't see out of a wood (cheap check before the skyline)
+      const sky = skyline(t, x, y, heading, FOV);
+      const seen = t.lakeLevel !== undefined ? featuresSeen(t, x, y, heading, sky.eye) : 0;
+      // looking in from the edge often means looking up at the hills: that's the point, so allow it
+      const score = interest(t, x, y, heading, sky, edgeOnly || seen >= 10);
+      if (score < 0) continue;
+      let s2 = score + rng() * 1.5 + Math.min(seen, 40) * 0.5;
+      if (!correct || s2 > correct.score) correct = { x, y, heading, sky, score: s2 };
+    }
+  };
+  if (edgeRound) findCorrect(true);
+  if (!correct) findCorrect(false);
 
   // 2. Nearly right: close by and facing roughly the same way, but the view is noticeably different.
   let near = null, nearFallback = null;
@@ -138,15 +188,23 @@ export function makeRound(t, roundSeed, opts = {}) {
   // 3. Two wrong pins: well away from the others, with views that clearly do not match.
   const pins = [correct, near].filter(Boolean);
   const wrong = [];
+  // make sure at least one pin in the round is out near the edge looking in
+  const needEdge = () => ![...pins, ...wrong].some((p) => isEdgeInward(p.x, p.y, p.heading));
   for (let tries = 0; tries < 3000 && wrong.length < 2; tries++) {
     const relaxed = tries > 1200; // fall back to looser rules on awkward landscapes
-    const x = rand(MAP_MIN + 250, MAP_MAX - 250), y = rand(MAP_MIN + 250, MAP_MAX - 250);
-    const heading = opts.sameHeading ? correct.heading : rand(0, 360);
+    const edgeWanted = tries < 800 && needEdge();
+    let x = rand(MAP_MIN + 250, MAP_MAX - 250), y = rand(MAP_MIN + 250, MAP_MAX - 250);
+    let heading = opts.sameHeading ? correct.heading : rand(0, 360);
+    if (edgeWanted) {
+      const s = opts.sameHeading ? edgeSpotFacing(rand, 250, heading) : edgeSpot(rand, 250);
+      if (!s) continue;
+      ({ x, y, heading } = s);
+    }
     if (!inMap(x, y, 250) || !looksIntoMap(x, y, heading)) continue;
     if (isWood(t, x, y)) continue;
     if ([...pins, ...wrong].some((p) => Math.hypot(p.x - x, p.y - y) < (relaxed ? 450 : 650))) continue;
     const sky = skyline(t, x, y, heading, FOV);
-    if (!relaxed && interest(t, x, y, heading, sky) < 0) continue;
+    if (!relaxed && interest(t, x, y, heading, sky, edgeWanted) < 0) continue;
     const diff = rms(sky, correct.sky);
     if (diff < (relaxed ? wrongMin - 0.8 : wrongMin)) continue;
     wrong.push({ x, y, heading, sky, diff });
