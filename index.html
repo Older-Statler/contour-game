@@ -38,6 +38,7 @@
         <canvas id="view"></canvas>
         <div id="labels" class="labels"></div>
         <div id="thumbs" class="thumbs" hidden></div>
+        <button id="timer" class="timer" type="button" title="Pause or carry on (P)" hidden></button>
       </div>
       <div id="card" class="card" hidden>
         <h3 id="card-title"></h3>
@@ -46,6 +47,15 @@
         <div class="card-actions">
           <button id="card-again" type="button" hidden>Try again</button>
           <button id="card-go" type="button">Start ▶</button>
+        </div>
+      </div>
+      <div id="answers" class="card answers" role="dialog" aria-label="Team answers" hidden>
+        <h3>What did each team say?</h3>
+        <div id="answer-rows"></div>
+        <p class="sub">Click the letters, or type them in order. Leave a team blank if they didn't answer.</p>
+        <div class="card-actions">
+          <button id="answers-back" type="button">Back</button>
+          <button id="answers-reveal" type="button" class="primary">Reveal ▶</button>
         </div>
       </div>
     </section>
@@ -62,14 +72,27 @@
     </div>
     <div class="actions">
       <button id="clue" type="button">Give a clue</button>
-      <button id="contours" type="button" hidden>Hide contours</button>
+      <button id="enter-answers" type="button" class="primary" hidden>Enter answers ▶</button>
+      <button id="contours" type="button" title="Contour lines on the view (T)" hidden>Hide contours</button>
       <button id="next" type="button" hidden>Next round ▶</button>
     </div>
   </footer>
   <div id="teams-panel" class="overlay" hidden>
     <div class="dialog">
-      <h3>Teams</h3>
-      <label class="switch"><input type="checkbox" id="teams-on"> Play in teams (patrols take turns, one round each)</label>
+      <h3>Teams and timer</h3>
+      <label class="switch"><input type="checkbox" id="teams-on"> Play in teams</label>
+      <div class="options">
+        <label><input type="radio" name="team-style" id="style-turns"> Patrols take turns, one round each</label>
+        <label><input type="radio" name="team-style" id="style-together"> Every patrol answers every round (a leader enters the answers)</label>
+        <label>Time to think: <select id="timer-length">
+          <option value="0">No timer</option>
+          <option value="30">30 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="90">1½ minutes</option>
+          <option value="120">2 minutes</option>
+          <option value="180">3 minutes</option>
+        </select></label>
+      </div>
       <ul id="team-list" class="team-list"></ul>
       <form id="team-add" class="team-add">
         <input id="team-name" type="text" maxlength="24" placeholder="Patrol or team name, e.g. Kestrels" autocomplete="off">

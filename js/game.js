@@ -21,6 +21,7 @@ const state = {
   round: 0, answered: false, levelScore: 0, pins: [],
 };
 
+const picks = new Map(); // leader mode: team -> the letter they held up this round
 const MEDALS = ['🥇', '🥈', '🥉'];
 const currentLevel = () => levelsFor(state.track)[state.level - 1];
 
@@ -49,10 +50,14 @@ function buildLevelMenu() {
 }
 
 // ---------- levels ----------
-function startLevel(track, number, seed) {
+// attempt: 0 the first time; "Try again" counts up, for new views on the same landscape
+function startLevel(track, number, seed, attempt = 0) {
   state.track = track; state.level = number;
   state.seed = seed || randomSeed();
   state.round = 0; state.levelScore = 0;
+  state.attempt = attempt;
+  stopTimer();
+  $('answers').hidden = true;
   buildLevelMenu();
   writeUrl();
   $('seed').textContent = state.seed;
@@ -71,11 +76,11 @@ function showLesson() {
   const lv = currentLevel();
   $('card-title').textContent = `${TRACKS[state.track].name} · Level ${lv.number}: ${lv.name}`;
   $('card-body').textContent = lv.lesson;
-  $('card-sub').textContent = `${ROUNDS_PER_LEVEL} rounds. 2 points for the right pin, 1 for the nearly-right one. Look at the map now, then start.`;
+  $('card-sub').textContent = `${ROUNDS_PER_LEVEL} rounds. 2 points for the right pin, 1 for the nearly-right one. The first clue is free. Look at the map now, then start.`;
   $('card-go').textContent = 'Start ▶';
   $('card-again').hidden = true;
   $('card').hidden = false;
-  $('card-go').onclick = () => { $('card').hidden = true; };
+  $('card-go').onclick = () => { $('card').hidden = true; startTimer(); };
 }
 
 function showLevelEnd() {
@@ -85,8 +90,8 @@ function showLevelEnd() {
   const s = state.levelScore;
   const verdict = s >= max * 0.8 ? 'Excellent map reading!' : s >= max * 0.5 ? 'Good work.' : 'Worth another go.';
   const last = lv.number === levels.length;
-  $('card-title').textContent = `Level ${lv.number} done: ${s} of ${max} points`;
-  $('card-body').textContent = `${verdict} Remember: ${lv.tip}`;
+  $('card-title').textContent = teams.together ? `Level ${lv.number} done` : `Level ${lv.number} done: ${s} of ${max} points`;
+  $('card-body').textContent = `${teams.together ? '' : verdict + ' '}Remember: ${lv.tip}`;
   $('card-sub').textContent = last
     ? (state.track === 'scouts' ? 'That was the last Scouts level. Ready for the Explorers track?' : 'That was the last level. Try a new landscape for more practice.')
     : `Next: Level ${lv.number + 1}, ${levels[lv.number].name}.`;
@@ -95,7 +100,7 @@ function showLevelEnd() {
       .map((t, i) => `${MEDALS[i] || (i + 1) + '.'} ${t.name} ${t.score}`).join(',  ');
   }
   $('card-again').hidden = false;
-  $('card-again').onclick = () => { $('card').hidden = true; startLevel(state.track, state.level); };
+  $('card-again').onclick = () => { $('card').hidden = true; startLevel(state.track, state.level, state.seed, state.attempt + 1); };
   let go;
   if (last && state.track === 'scouts') { $('card-go').textContent = 'Explorers track ▶'; go = () => startLevel('explorers', 1); }
   else if (last) { $('card-go').textContent = 'New landscape ▶'; go = () => startLevel(state.track, state.level); }
@@ -108,7 +113,9 @@ function showLevelEnd() {
 function newRound() {
   state.round += 1;
   state.answered = false;
-  const r = makeRound(map.terrain, state.round, TRACKS[state.track].round);
+  state.chosen = null;
+  picks.clear();
+  const r = makeRound(map.terrain, state.round + state.attempt * 1000, TRACKS[state.track].round);
   state.pins = r.pins;
   state.correct = r.correct;
   const bearings = !!TRACKS[state.track].bearings;
@@ -161,11 +168,12 @@ function buildThumbs() {
   const sorted = [...state.pins].sort((a, b) => a.label.localeCompare(b.label));
   const canvases = sorted.map((p) => {
     const d = document.createElement('div');
-    d.className = 'thumb';
+    d.className = p === state.chosen ? 'thumb chosen' : 'thumb';
+    d.dataset.label = p.label;
     const cv = document.createElement('canvas');
     const b = document.createElement('b'); b.textContent = p.label;
     d.append(cv, b);
-    d.addEventListener('click', () => { if (!state.answered) answer(p); });
+    d.addEventListener('click', () => { if (!state.answered) pick(p); });
     box.appendChild(d);
     return [p, cv];
   });
@@ -175,12 +183,17 @@ function buildThumbs() {
 
 function showTurn() {
   const t = teams.current();
-  $('turn').hidden = !t;
+  const all = teams.together;
+  $('turn').hidden = !t && !all;
   if (t) $('turn').textContent = `${t.name}, it's your turn`;
+  if (all) $('turn').textContent = 'All teams: decide together, then hold up A, B, C or D';
+  $('enter-answers').hidden = !all;
+  updateStatus();
 }
 
 function updateStatus() {
   $('round').textContent = `Round ${state.round} of ${ROUNDS_PER_LEVEL}`;
+  $('score').hidden = teams.together; // each team has its own score on the leaderboard
   $('score').textContent = `${state.levelScore} ${state.levelScore === 1 ? 'pt' : 'pts'}`;
 }
 
@@ -195,13 +208,128 @@ function giveClue() {
   if (state.answered || state.cluesShown >= state.clues.length) return;
   state.cluesShown += 1;
   $('explain').textContent = state.clues.slice(0, state.cluesShown).map((c, i) => `Clue ${i + 1}: ${c}`).join('  ');
-  $('clue').textContent = state.cluesShown < state.clues.length ? 'Another clue' : 'No more clues';
+  $('clue').textContent = state.cluesShown >= state.clues.length ? 'No more clues'
+    : clueCost() ? 'Another clue' : 'Another clue (−1 point)';
 }
 
-function answer(pin) {
+// the first clue is free; asking for more takes a point off the round
+const clueCost = () => (state.cluesShown > 1 ? 1 : 0);
+const pointsFor = (pin) => Math.max(0, (pin.kind === 'correct' ? 2 : pin.kind === 'near' ? 1 : 0) - clueCost());
+const pointsText = (n) => `+${n} ${n === 1 ? 'point' : 'points'}`;
+
+// A letter key only chooses; the same letter again (or Enter) locks it in, so a stray key press can't answer.
+function choose(pin) {
+  if (teams.together) { openAnswers(); return; }
+  if (pin === state.chosen) { answer(pin); return; }
+  state.chosen = pin;
+  const thing = state.mode === 'pin' ? 'Pin' : 'View';
+  setFeedback(`${thing} ${pin.label}? Press ${pin.label} again or Enter to lock it in.`, '', $('explain').textContent);
+  if (state.mode === 'pin') { map.selected = pin; map.draw(); }
+  for (const d of $('thumbs').children) d.classList.toggle('chosen', d.dataset.label === pin.label);
+}
+
+// a click answers straight away, unless all the teams are answering
+function pick(pin) { if (teams.together) openAnswers(); else answer(pin); }
+
+// Leader mode: every team has answered. Show the answer, then who gets what.
+function revealAll() {
+  $('answers').hidden = true;
+  const byLabel = (l) => state.pins.find((p) => p.label === l);
+  const results = teams.list.map((team) => {
+    const pin = byLabel(picks.get(team));
+    return { team, pin, points: pin ? pointsFor(pin) : 0, correct: pin?.kind === 'correct' };
+  });
+  // explain the wrong answer most teams gave, as well as the right one
+  const votes = (p) => results.filter((r) => r.pin === p).length;
+  const missed = state.pins.filter((p) => p !== state.correct && votes(p)).sort((a, b) => votes(b) - votes(a))[0];
+  const right = results.filter((r) => r.correct).length;
+  answer(missed || state.correct, { right, missed });
+  teams.recordAll(results);
+  $('turn').textContent = results.map((r) => `${r.team.name} ${r.pin ? r.pin.label : '–'} +${r.points}`).join('  ·  ')
+    + (clueCost() ? '  (1 off for clues)' : '');
+  $('turn').hidden = false;
+}
+
+function openAnswers() {
+  if (state.answered || !teams.together) return;
+  for (const t of picks.keys()) if (!teams.list.includes(t)) picks.delete(t);
+  renderAnswers();
+  $('answers').hidden = false;
+}
+
+function renderAnswers() {
+  const box = $('answer-rows');
+  box.innerHTML = '';
+  const next = teams.list.find((t) => !picks.has(t));
+  for (const t of teams.list) {
+    const row = document.createElement('div');
+    row.className = t === next ? 'answer-row next' : 'answer-row';
+    const name = document.createElement('span'); name.textContent = t.name;
+    row.append(name);
+    for (const l of 'ABCD') {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = l; b.setAttribute('aria-label', `${t.name}: ${l}`);
+      b.classList.toggle('on', picks.get(t) === l);
+      b.setAttribute('aria-pressed', picks.get(t) === l);
+      b.addEventListener('click', () => { if (picks.get(t) === l) picks.delete(t); else picks.set(t, l); renderAnswers(); });
+      row.append(b);
+    }
+    box.append(row);
+  }
+  box.querySelector('.next')?.scrollIntoView({ block: 'nearest' });
+  $('answers-reveal').disabled = picks.size === 0;
+}
+
+function answersKey(e) {
+  const k = e.key.toUpperCase();
+  if (e.key === 'Escape') $('answers').hidden = true;
+  else if (k.length === 1 && 'ABCD'.includes(k)) {
+    const t = teams.list.find((x) => !picks.has(x));
+    if (t) { picks.set(t, k); renderAnswers(); }
+  } else if (e.key === 'Backspace') {
+    const t = [...teams.list].reverse().find((x) => picks.has(x));
+    if (t) { picks.delete(t); renderAnswers(); }
+  } else if (e.key === 'Enter' && picks.size === teams.list.length) revealAll();
+  else return;
+  e.preventDefault();
+}
+
+// ---------- thinking timer ----------
+// Counts down in the corner of the view. It never answers for anyone: at 0 it just says time's up.
+const timer = { left: 0, id: null, paused: false };
+function stopTimer() { clearInterval(timer.id); timer.id = null; $('timer').hidden = true; }
+function startTimer() {
+  stopTimer();
+  if (!teams.timer || state.answered) return;
+  timer.left = teams.timer; timer.paused = false;
+  let last = performance.now();
+  timer.id = setInterval(() => {
+    const now = performance.now();
+    // waits while a leader has a panel open over the game
+    if (!timer.paused && !overlayOpen() && $('answers').hidden) timer.left = Math.max(0, timer.left - (now - last) / 1000);
+    last = now;
+    showTimer();
+  }, 200);
+  showTimer();
+}
+function showTimer() {
+  const s = Math.ceil(timer.left), el = $('timer');
+  const text = s ? `${timer.paused ? '⏸ ' : ''}${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : "Time's up!";
+  if (el.textContent !== text) el.textContent = text;
+  el.classList.toggle('low', s <= 10);
+  el.classList.toggle('paused', timer.paused);
+  el.hidden = false;
+  if (!s) { clearInterval(timer.id); timer.id = null; }
+}
+function pauseTimer() { if (timer.id) { timer.paused = !timer.paused; showTimer(); } }
+
+// group (leader mode): { right: how many teams got it, missed: the wrong pin to explain }
+function answer(pin, group = null) {
   state.answered = true;
+  stopTimer();
+  $('enter-answers').hidden = true;
   map.reveal = true;
-  map.selected = pin;
+  map.selected = group ? null : pin;
   map.viewing = state.correct;
   const c = state.correct.label;
   const cf = state.facts.get(state.correct);
@@ -221,13 +349,20 @@ function answer(pin) {
   $('clue').hidden = true;
   const team = teams.current();
   const who = team ? `${team.name}: ` : '';
-  const points = pin.kind === 'correct' ? 2 : pin.kind === 'near' ? 1 : 0;
-  state.levelScore += points;
-  teams.record(points, pin.kind === 'correct');
-  if (pin.kind === 'correct') {
-    setFeedback(`${who}Correct! ${viewMode ? `View ${c} is what you'd see.` : `Pin ${c} is the spot.`} +2 points`, 'good', why);
+  const points = pointsFor(pin);
+  const note = clueCost() && pin.kind !== 'wrong' ? ' (1 off for clues)' : '';
+  if (!group) {
+    state.levelScore += points;
+    teams.record(points, pin.kind === 'correct');
+  }
+  if (group) {
+    const n = teams.list.length;
+    setFeedback(`The answer was ${thing} ${c}. ${group.right === n ? 'Every team got it!' : `${group.right} of ${n} teams got it.`}`,
+      group.right ? 'good' : 'bad', group.missed ? `${diff(group.missed)} ${why}` : why);
+  } else if (pin.kind === 'correct') {
+    setFeedback(`${who}Correct! ${viewMode ? `View ${c} is what you'd see.` : `Pin ${c} is the spot.`} ${pointsText(points)}${note}`, 'good', why);
   } else if (pin.kind === 'near') {
-    setFeedback(`${who}Close! The answer was ${thing} ${c}. +1 point`, 'near', `${diff(pin)} ${why}`);
+    setFeedback(`${who}Close! The answer was ${thing} ${c}. ${pointsText(points)}${note}`, 'near', `${diff(pin)} ${why}`);
   } else {
     setFeedback(`${who}Not this time. The answer was ${thing} ${c}.`, 'bad', `${diff(pin)} ${why}`);
   }
@@ -250,7 +385,7 @@ function setContours(on) {
 function next() {
   if (!state.answered) return;
   if (state.round >= ROUNDS_PER_LEVEL) showLevelEnd();
-  else newRound();
+  else { newRound(); startTimer(); }
 }
 
 function showViewFrom(pin) {
@@ -269,6 +404,9 @@ function showViewFrom(pin) {
 // ---------- teams and leaderboard ----------
 function renderTeams() {
   $('teams-on').checked = teams.s.enabled;
+  $('style-together').checked = !!teams.s.together;
+  $('style-turns').checked = !teams.s.together;
+  $('timer-length').value = String(teams.timer);
   const ul = $('team-list');
   ul.innerHTML = '';
   teams.list.forEach((t, i) => {
@@ -311,11 +449,23 @@ function renderBoard() {
 const overlayOpen = () => !$('teams-panel').hidden || !$('board').hidden;
 function closeOverlays() { $('teams-panel').hidden = true; $('board').hidden = true; if (!state.answered) showTurn(); }
 
-$('open-teams').addEventListener('click', () => { renderTeams(); $('teams-panel').hidden = false; $('team-name').focus(); });
+$('open-teams').addEventListener('click', () => { $('answers').hidden = true; renderTeams(); $('teams-panel').hidden = false; $('team-name').focus(); });
 $('close-teams').addEventListener('click', closeOverlays);
 $('open-board').addEventListener('click', () => { renderBoard(); $('board').hidden = false; });
 $('close-board').addEventListener('click', closeOverlays);
 $('teams-on').addEventListener('change', (e) => { teams.enabled = e.target.checked; });
+for (const id of ['style-turns', 'style-together']) {
+  $(id).addEventListener('change', () => { teams.together = $('style-together').checked; });
+}
+// a new length starts counting now if a round is waiting for an answer
+$('timer-length').addEventListener('change', (e) => {
+  teams.timer = e.target.value;
+  if (!teams.timer) stopTimer(); else if ($('card').hidden) startTimer();
+});
+$('enter-answers').addEventListener('click', openAnswers);
+$('answers-back').addEventListener('click', () => { $('answers').hidden = true; });
+$('answers-reveal').addEventListener('click', revealAll);
+$('timer').addEventListener('click', pauseTimer);
 $('team-add').addEventListener('submit', (e) => {
   e.preventDefault();
   if (teams.add($('team-name').value)) {
@@ -339,8 +489,8 @@ for (const o of ['teams-panel', 'board']) {
 $('map').addEventListener('click', (e) => {
   if (!$('card').hidden || overlayOpen()) return;
   const pin = map.pinAt(e.clientX, e.clientY);
-  if (!pin) return;
-  if (!state.answered) { if (state.mode === 'pin') answer(pin); }
+  if (!pin || !$('answers').hidden) return;
+  if (!state.answered) { if (state.mode === 'pin') pick(pin); }
   else showViewFrom(pin);
 });
 $('map').addEventListener('mousemove', (e) => {
@@ -382,18 +532,22 @@ for (const b of document.querySelectorAll('[data-track]')) {
 document.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
   if (overlayOpen()) { if (e.key === 'Escape') closeOverlays(); return; }
+  if (!$('answers').hidden) { answersKey(e); return; }
   if (e.key.toUpperCase() === 'L' && $('card').hidden) { renderBoard(); $('board').hidden = false; return; }
   if (!$('card').hidden) {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('card-go').click(); }
     return;
   }
   const k = e.key.toUpperCase();
+  if (k === 'P') { pauseTimer(); return; }
   if (k === 'H') { giveClue(); return; }
-  if (k === 'C') { if (state.answered) setContours(!state.contours); return; }
+  if (k === 'T') { if (state.answered) setContours(!state.contours); return; }
   if (k.length === 1 && 'ABCD'.includes(k)) {
     const pin = state.pins.find((p) => p.label === k);
     if (!pin) return;
-    if (!state.answered) answer(pin); else showViewFrom(pin);
+    if (!state.answered) choose(pin); else showViewFrom(pin);
+  } else if (!state.answered && state.chosen && e.key === 'Enter') {
+    e.preventDefault(); answer(state.chosen);
   } else if (state.answered && (e.key === 'Enter' || e.key === ' ')) {
     e.preventDefault(); next();
   }
@@ -401,7 +555,7 @@ document.addEventListener('keydown', (e) => {
 // Resizing fires many events a second (dragging a window, plugging in a projector);
 // redraw the map and the 3D view(s) once per frame at most rather than for every event.
 let resizeQueued = false;
-window.addEventListener('resize', () => {
+function queueResize() {
   if (resizeQueued) return;
   resizeQueued = true;
   requestAnimationFrame(() => {
@@ -409,7 +563,15 @@ window.addEventListener('resize', () => {
     map.resize(); view.resize();
     if (!$('thumbs').hidden) buildThumbs();
   });
-});
+}
+window.addEventListener('resize', queueResize);
+// a longer explanation makes the footer taller, which leaves less room for the map
+let mapSpace = null;
+new ResizeObserver(([{ contentRect: r }]) => {
+  const space = `${Math.round(r.width)}x${Math.round(r.height)}`;
+  if (mapSpace && space !== mapSpace) queueResize(); // nothing to do the first time, or if only the text changed
+  mapSpace = space;
+}).observe($('map').parentElement);
 window.addEventListener('hashchange', () => {
   const { lv, seed } = readUrl();
   if (lv && seed && (seed !== state.seed || lv.track !== state.track || lv.number !== state.level)) startLevel(lv.track, lv.number, seed);

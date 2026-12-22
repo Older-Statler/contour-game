@@ -1,25 +1,9 @@
 // Works out what a scout would notice from a pin, in plain words, so the game can explain answers.
 
-import { heightAt, isWood, CELL, N, EYE_HEIGHT } from './terrain.js';
+import { heightAt, isWood, canSee, relBearing, CELL, N, EYE_HEIGHT } from './terrain.js';
 
 const POINTS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 export const compassWord = (deg) => POINTS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
-
-function canSee(t, ax, ay, aEye, bx, by, bH) {
-  const d = Math.hypot(bx - ax, by - ay);
-  const steps = Math.ceil(d / 20);
-  for (let s = 1; s < steps; s++) {
-    const f = s / steps;
-    const line = aEye + (bH - aEye) * f;
-    if (heightAt(t, ax + (bx - ax) * f, ay + (by - ay) * f) > line + 1) return false;
-  }
-  return true;
-}
-
-function relBearing(pin, x, y) {
-  const b = (Math.atan2(x - pin.x, y - pin.y) * 180) / Math.PI;
-  return ((b - pin.heading + 540) % 360) - 180; // -180..180, negative = left
-}
 
 const side = (rel) => (rel < -12 ? 'on your left' : rel > 12 ? 'on your right' : 'straight ahead');
 
@@ -54,8 +38,10 @@ export function describe(t, pin, peaks) {
     const rel = relBearing(pin, p.x, p.y);
     const dist = Math.hypot(p.x - pin.x, p.y - pin.y);
     if (Math.abs(rel) > 33 || dist < 150 || p.h < eye - 15) return; // ignore low bumps below you
-    if (!canSee(t, pin.x, pin.y, eye, p.x, p.y, p.h)) return;
-    hills.push({ ...p, rel, dist, summit: i === 0, where: side(rel), above: p.h > eye });
+    if (!canSee(t, pin.x, pin.y, eye, p.x, p.y, p.h, 350)) return;
+    // on a rounded hill you often see the hill but not its very top
+    const topSeen = canSee(t, pin.x, pin.y, eye, p.x, p.y, p.h);
+    hills.push({ ...p, topSeen, rel, dist, summit: i === 0, where: side(rel), above: p.h > eye });
   });
   hills.sort((p, q) => q.h - p.h);
 
@@ -81,7 +67,16 @@ export function describe(t, pin, peaks) {
   const lakeSides = scan(cellFlag(t.lake), 0.5, 2);
   const cragSides = scan(cellFlag(t.cliff), 3, 2);
 
-  return { pin, height: Math.round(g), facing: compassWord(pin.heading), steep, spacing, trend, rise, valley, hills, woodSides, lakeSides, cragSides };
+  // the landform this level teaches, if it's in view (hills, lakes and crags have their own phrases)
+  let landform = null;
+  if (t.landform.form === 'spur' || t.landform.form === 'saddle') {
+    const seen = t.landform.spots.map((p) => ({ rel: relBearing(pin, p.x, p.y), d: Math.hypot(p.x - pin.x, p.y - pin.y), p }))
+      .filter((q) => Math.abs(q.rel) <= 33 && q.d > 200 && canSee(t, pin.x, pin.y, eye, q.p.x, q.p.y, heightAt(t, q.p.x, q.p.y) + 2, 100))
+      .sort((p, q) => p.d - q.d)[0];
+    if (seen) landform = `${t.landform.form === 'spur' ? 'a spur' : 'the saddle'} ${side(seen.rel)}`;
+  }
+
+  return { pin, landform, height: Math.round(g), facing: compassWord(pin.heading), steep, spacing, trend, rise, valley, hills, woodSides, lakeSides, cragSides };
 }
 
 // ---------- turning facts into sentences ----------
@@ -95,7 +90,7 @@ function sidePhrase(what, sides) {
 const woodPhrase = (sides) => sidePhrase('woods', sides);
 
 function hillPhrase(h) {
-  return `the ${Math.round(h.h)} m ${h.summit ? 'summit' : 'hilltop'} ${h.where}`;
+  return `the ${Math.round(h.h)} m ${!h.topSeen ? 'hill' : h.summit ? 'summit' : 'hilltop'} ${h.where}`;
 }
 
 function groundPhrase(f) {
@@ -113,6 +108,7 @@ function contourPhrase(f) {
 // Main sentence for the correct pin: what to match in the view.
 export function explainCorrect(f, from = `From pin ${f.pin.label}`) {
   const bits = f.hills.slice(0, 1).map(hillPhrase);
+  if (f.landform) bits.push(f.landform);
   const lp = sidePhrase('a lake', f.lakeSides), cp = sidePhrase('crags', f.cragSides);
   if (lp) bits.push(lp);
   if (cp) bits.push(cp);
@@ -161,6 +157,7 @@ export function clues(c) {
   out.push(`You are ${groundPhrase(c)}.`);
   out.push(`Where you stand, ${contourPhrase(c)}.`);
   if (c.hills[0]) out.push(`You can see ${hillPhrase(c.hills[0])}.`);
+  if (c.landform) out.push(`You can see ${c.landform}.`);
   const wp = woodPhrase(c.woodSides);
   if (wp) out.push(`There are ${wp}.`);
   const lp = sidePhrase('a lake', c.lakeSides);

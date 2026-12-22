@@ -16,6 +16,12 @@ export class Teams {
 
   get enabled() { return this.s.enabled && this.s.teams.length > 0; }
   set enabled(v) { this.s.enabled = !!v; this.save(); }
+  // leader mode: every team answers each round, instead of taking turns
+  get together() { return this.enabled && !!this.s.together; }
+  set together(v) { this.s.together = !!v; this.save(); }
+  // seconds to think each round, 0 = no timer (works with or without teams)
+  get timer() { return this.s.timer || 0; }
+  set timer(v) { this.s.timer = Number(v) || 0; this.save(); }
   get list() { return this.s.teams; }
   get history() { return this.s.history; }
 
@@ -36,7 +42,8 @@ export class Teams {
     if (name) { this.s.teams[i].name = name; this.save(); }
   }
 
-  current() { return this.enabled ? this.s.teams[this.s.turn % this.s.teams.length] : null; }
+  // whose turn it is (nobody's when all the teams answer together)
+  current() { return this.enabled && !this.together ? this.s.teams[this.s.turn % this.s.teams.length] : null; }
 
   // record the current team's answer and pass the turn on
   record(points, correct) {
@@ -44,6 +51,14 @@ export class Teams {
     if (!t) return;
     t.score += points; t.played += 1; if (correct) t.correct += 1;
     this.s.turn = (this.s.turn + 1) % this.s.teams.length;
+    this.save();
+  }
+
+  // everyone answered: results is [{ team, points, correct }]
+  recordAll(results) {
+    for (const { team, points, correct } of results) {
+      team.score += points; team.played += 1; if (correct) team.correct += 1;
+    }
     this.save();
   }
 
