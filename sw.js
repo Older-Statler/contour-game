@@ -2,11 +2,11 @@
 // Online, each file is fetched fresh (so updates show straight away) and the copy is refreshed;
 // offline, or if the network is slow, the saved copy is used.
 // Bump VERSION on each release so old copies are cleared.
-const VERSION = 'contour-v8';
+const VERSION = 'contour-v9';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/game.js', 'js/terrain.js', 'js/rounds.js', 'js/map.js', 'js/view3d.js', 'js/explain.js',
-  'js/levels.js', 'js/teams.js', 'js/rng.js', 'js/worksheet.js',
+  'js/levels.js', 'js/teams.js', 'js/rng.js', 'js/worksheet.js', 'js/lesson-pics.js',
   'vendor/three.module.min.js', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

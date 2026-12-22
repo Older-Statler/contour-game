@@ -8,7 +8,7 @@ Designed for a laptop on a projector. It runs fully offline: no internet needed 
 
 Pick a mode at the top: **Find pin** (see the view, pick the pin on the map), **Find view** (one marked pin on the map, pick which of four views you'd see from it), or **Grid ref** (no pins: you're given a 6-figure grid reference and a direction, and pick the view). Find view trains reading the map into a picture of the ground; Grid ref adds grid references. Every answer also gives the correct pin's grid reference, and the map edges have 100 m ticks for counting tenths.
 
-Pick a track: **Scouts** (ages 10 to 14) or **Explorers** (14 to 18). Each track has seven levels, each teaching one landform before testing it: a single hill, valleys, spurs, saddles, steep and gentle slopes, cliffs, crags and lakes (OS-style black cliff lines with ticks hanging down the drop, blue lakes that contours run around), then everything together. A level is 5 rounds on one landscape, then shows a score and moves on.
+Pick a track: **Scouts** (ages 10 to 14) or **Explorers** (14 to 18). Each track has seven levels, each teaching one landform (with a picture of its contours beside the same ground in 3D) before testing it: a single hill, valleys, spurs, saddles, steep and gentle slopes, cliffs, crags and lakes (OS-style black cliff lines with ticks hanging down the drop, blue lakes that contours run around), then everything together. A level is 5 rounds on one landscape, then shows a score and moves on.
 
 Explorers get harder rounds: pins have no arrows and the direction is given as a compass bearing (all four pins face that bearing, so they must orient the map), the nearly-right and wrong pins look more like the real view, the ground is busier, there are fewer woods to use as landmarks, and fewer contours are labelled.
 
@@ -50,6 +50,7 @@ Scoring: 2 points for the correct pin, 1 for the nearly-right pin, 1 less if you
 - `js/rounds.js` picks the correct viewpoint (with the level's landform in view, looking up at it in some rounds and down or across in others), a nearly-right pin close by facing a similar way, and two wrong pins whose skylines clearly differ.
 - `js/explain.js` works out what each pin would see (slope, contour spacing, hills in view, valleys, woods) and turns it into the feedback and clue sentences.
 - `js/levels.js` holds the tracks, levels and lesson text. Edit the wording there.
+- `js/lesson-pics.js` draws the two pictures on each lesson card: a simple example of the landform as contours, and the same ground as a 3D block.
 - `js/worksheet.js` builds the printable worksheet pages (shown only when printing).
 - `js/teams.js` keeps the patrols, turns and scores in local storage.
 - `js/map.js` draws the map. The style imitates OS Explorer maps; it uses no OS data or branding.

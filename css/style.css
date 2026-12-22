@@ -99,6 +99,17 @@ header select { font: inherit; font-weight: 600; padding: 0.25em 0.4em; border-r
 .card-actions { display: flex; justify-content: flex-end; gap: 0.6em; }
 #card-go { background: var(--accent); color: #fff; border-color: var(--accent); }
 
+/* the lesson's two pictures: contours, and the same ground in 3D */
+.card.lesson { inset: 1.9em 3% auto 3%; padding: 0.7em 1.1em; max-height: calc(100% - 2.1em); overflow: auto; }
+.card.lesson h3 { margin-bottom: 0.35em; }
+.card.lesson p { font-size: 1.05em; margin-bottom: 0.45em; }
+.card.lesson .sub { font-size: 0.9em; }
+.card-pics { display: grid; grid-template-columns: 1fr 1.35fr; gap: 0.8em; margin-bottom: 0.5em; }
+.card-pics[hidden] { display: none; }
+.card-pics figure { margin: 0; min-width: 0; }
+.card-pics canvas { display: block; width: 100%; height: min(34vh, 17vw); border: 1px solid #999; border-radius: 6px; }
+.card-pics figcaption { font-size: 0.85em; font-weight: 600; text-align: center; margin-top: 0.15em; }
+
 /* leader mode: the teams' answers, and the thinking timer */
 .answers { z-index: 2; max-height: calc(100% - 2.6em); overflow: auto; }
 .answer-row { display: flex; align-items: center; gap: 0.4em; padding: 0.15em 0.4em; border-radius: 0.4em; }
