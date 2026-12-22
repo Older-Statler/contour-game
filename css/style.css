@@ -99,6 +99,24 @@ header select { font: inherit; font-weight: 600; padding: 0.25em 0.4em; border-r
 .card-actions { display: flex; justify-content: flex-end; gap: 0.6em; }
 #card-go { background: var(--accent); color: #fff; border-color: var(--accent); }
 
+/* leader mode: the teams' answers, and the thinking timer */
+.answers { z-index: 2; max-height: calc(100% - 2.6em); overflow: auto; }
+.answer-row { display: flex; align-items: center; gap: 0.4em; padding: 0.15em 0.4em; border-radius: 0.4em; }
+.answer-row.next { background: #efe6f5; }
+.answer-row span { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.answer-row button { padding: 0.2em 0.75em; }
+.answer-row button.on, button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.answers .sub { margin: 0.6em 0; }
+.timer {
+  position: absolute; top: 0.4em; right: 0.4em; z-index: 1; padding: 0.05em 0.45em;
+  font-size: 2em; font-variant-numeric: tabular-nums; background: rgba(255, 255, 255, 0.92);
+}
+.timer.low { background: var(--bad); color: #fff; border-color: #fff; }
+.timer.paused { opacity: 0.6; }
+.timer[hidden] { display: none; }
+.options { display: grid; gap: 0.4em; margin-bottom: 0.8em; }
+.options select { font: inherit; padding: 0.15em 0.3em; }
+
 /* teams and leaderboard */
 .turn { margin: 0 0 0.2em; font-weight: 800; color: var(--accent); font-size: 1.15em; }
 .turn[hidden] { display: none; }

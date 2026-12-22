@@ -36,6 +36,8 @@ Developers: when releasing, bump `VERSION` in `sw.js` and add any new files to i
 ### Troop scores
 
 - **Teams** (top right): add your patrols. Adding the first one switches team play on; untick it to play without teams. Patrols take turns, one round each, and the game shows whose turn it is. Points go to that patrol.
+- **Leader mode**: under Teams, pick *Every patrol answers every round*. Patrols decide together and hold up A, B, C or D (cards or fingers). The leader presses **Enter answers**, clicks or types each patrol's letter, then **Reveal** shows the answer and scores everyone at once.
+- **Timer**: under Teams, choose a time to think, from 30 seconds to 3 minutes. It counts down in the corner of the view, with or without teams. Click it (or **P**) to pause. At zero it says time's up; it never answers for anyone.
 - **Leaderboard** (or **L**): big standings for the projector, with points, rounds played and how often each patrol was spot on. The level-end card shows the standings too.
 - **New session** (in Teams) resets the scores but keeps the names, and remembers the last winners.
 - Scores are saved in this browser on this laptop (local storage), so they survive a refresh or a restart, and nothing is sent anywhere. A different browser or laptop starts with its own scores.
