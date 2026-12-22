@@ -1,7 +1,7 @@
 // Picks the four pins for a round: one correct view, one nearly right, two wrong.
 
-import { makeRng } from './rng.js';
-import { MAP_MIN, MAP_MAX, N, CELL, skyline, heightAt, isWood } from './terrain.js';
+import { makeRng, hashSeed } from './rng.js';
+import { MAP_MIN, MAP_MAX, N, CELL, skyline, heightAt, isWood, landformSeen } from './terrain.js';
 
 const FOV = 70;
 
@@ -64,14 +64,15 @@ function rms(a, b) {
 // How readable a view is. Good views look across open ground to hills a few hundred metres
 // or more away, ideally from a little height. A wall of hillside right in front is no use.
 // relax: looking up at a crag or across a lake is allowed to face uphill a little
-function interest(t, x, y, heading, sky, relax = false) {
+// lookUp: the view shows the level's landform, so looking up at it from lower ground is the point
+function interest(t, x, y, heading, sky, relax = false, lookUp = false) {
   let min = Infinity, max = -Infinity, wiggle = 0;
   const d = Array.from(sky.dist).sort((a, b) => a - b);
   for (let i = 0; i < sky.length; i++) {
     min = Math.min(min, sky[i]); max = Math.max(max, sky[i]);
     if (i) wiggle += Math.abs(sky[i] - sky[i - 1]);
   }
-  if (max > (relax ? 17 : 14)) return -1;               // facing straight into a slope
+  if (max > (lookUp ? 19 : relax ? 17 : 14)) return -1;               // facing straight into a slope
   if (max - min < 1.0) return -1;        // nothing to see
   const medianDist = d[d.length >> 1];
   if (isWood(t, x, y)) return -1;        // can't see out of a wood
@@ -97,8 +98,8 @@ function interest(t, x, y, heading, sky, relax = false) {
   let ahead = 0;
   for (let k = 1; k <= 8; k++) ahead += heightAt(t, x + Math.sin(a) * k * 150, y + Math.cos(a) * k * 150);
   const lift = Math.min(60, sky.eye - ahead / 8);
-  if (lift < (relax ? -5 : 8)) return -1;               // stand on a slope looking across, not in a hollow
-  return (max - min) * 0.6 + wiggle * 0.3 + lift * 0.12 + Math.min(medianDist, 1500) / 600;
+  if (lift < (lookUp ? -90 : relax ? -5 : 8)) return -1; // stand on a slope looking across, not in a hollow
+  return (max - min) * 0.6 + wiggle * 0.3 + Math.max(-5, lift) * 0.12 + Math.min(medianDist, 1500) / 600;
 }
 
 // How much lake and crag can be seen in the view (visible cells, roughly)
@@ -121,10 +122,18 @@ export function featuresSeen(t, x, y, heading, eye) {
   return seen;
 }
 
+// Does the ground climb in front of you?
+function facesUphill(t, x, y, heading) {
+  const a = heading * Math.PI / 180;
+  return heightAt(t, x + Math.sin(a) * 300, y + Math.cos(a) * 300) - heightAt(t, x, y) > 12;
+}
+
 // opts.near: how different the nearly-right view is (skyline difference in degrees, higher = easier to rule out)
 // opts.wrongMin: how different the wrong views must be
 // Every other round (2nd and 4th of a level) puts the answer near the map edge looking in;
 // the other rounds keep one of the wrong pins there, so each round mixes middle and edge pins.
+// The answer shows the landform the level teaches, and so does a wrong pin where possible, so facing it
+// doesn't give the answer away. Two rounds in five prefer an answer that looks uphill.
 export function makeRound(t, roundSeed, opts = {}) {
   const nearTarget = opts.near ?? 3.0;
   const nearLo = nearTarget - 0.8, nearHi = nearTarget + 1.2;
@@ -133,16 +142,24 @@ export function makeRound(t, roundSeed, opts = {}) {
   const rand = (a, b) => a + rng() * (b - a);
   const edgeRound = roundSeed % 2 === 0; // game rounds count 1-5, so rounds 2 and 4
 
+  const uphillRound = [0, 2].includes((roundSeed + hashSeed(String(t.seed))) % 5);
+  const spots = t.landform.spots;
+  // turn to look at a random part of the landform
+  const aimAt = (x, y) => {
+    const p = spots[Math.floor(rng() * spots.length)];
+    return ((Math.atan2(p.x - x, p.y - y) * 180 / Math.PI) + rand(-20, 20) + 360) % 360;
+  };
+
   // 1. The correct viewpoint: the most interesting of a batch of random spots.
   // On the crags level, half the spots are chosen to look towards a lake or crag.
-  let correct = null;
+  let correct = null, plain = null; // plain: the best view without the landform, in case none shows it
   // an edge round tries edge spots first and only falls back to anywhere if none is readable
   const findCorrect = (edgeOnly) => {
     const targets = [];
     if (t.lakeLevel !== undefined) {
       for (let k = 0; k < N * N; k++) if (t.lake[k] || t.cliff[k]) targets.push(k);
     }
-    for (let tries = 0; tries < (targets.length ? 320 : 150) || (!correct && tries < (edgeOnly ? 1500 : 2000)); tries++) {
+    for (let tries = 0; tries < 320 || (!correct && !plain && tries < (edgeOnly ? 1500 : 2000)); tries++) {
       let x = rand(MAP_MIN + 300, MAP_MAX - 300), y = rand(MAP_MIN + 300, MAP_MAX - 300);
       let heading = rand(0, 360), aimed = false;
       if (edgeOnly) ({ x, y, heading } = edgeSpot(rand, 300));
@@ -153,20 +170,31 @@ export function makeRound(t, roundSeed, opts = {}) {
         heading = ((Math.atan2(tx - x, ty - y) * 180 / Math.PI) + rand(-22, 22) + 360) % 360;
         aimed = inMap(tx, ty, 50);
       }
+      if (spots.length && tries % 4) {
+        if (!edgeOnly && tries % 4 !== 1) { // stand a fair distance from it
+          const p = spots[Math.floor(rng() * spots.length)], a = rand(0, Math.PI * 2), d = rand(400, 1700);
+          x = p.x + Math.sin(a) * d; y = p.y + Math.cos(a) * d;
+        }
+        heading = aimAt(x, y);
+      }
       if (!inMap(x, y, 300) || (!aimed && !looksIntoMap(x, y, heading))) continue;
       if (edgeOnly && !isEdgeInward(x, y, heading)) continue;
       if (isWood(t, x, y)) continue; // can't see out of a wood (cheap check before the skyline)
       const sky = skyline(t, x, y, heading, FOV);
       const seen = t.lakeLevel !== undefined ? featuresSeen(t, x, y, heading, sky.eye) : 0;
       // looking in from the edge often means looking up at the hills: that's the point, so allow it
-      const score = interest(t, x, y, heading, sky, edgeOnly || seen >= 10);
+      const form = seen >= 10 ? 1 : landformSeen(t, x, y, heading, sky.eye);
+      const score = interest(t, x, y, heading, sky, edgeOnly || seen >= 10, form > 0);
       if (score < 0) continue;
-      let s2 = score + rng() * 1.5 + Math.min(seen, 40) * 0.5;
-      if (!correct || s2 > correct.score) correct = { x, y, heading, sky, score: s2 };
+      const up = facesUphill(t, x, y, heading) === uphillRound ? 4 : 0;
+      const cand = { x, y, heading, sky, form, score: score + rng() * 1.5 + Math.min(seen, 40) * 0.5 + form * 2 + up };
+      if (!form) { if (!plain || cand.score > plain.score) plain = cand; }
+      else if (!correct || cand.score > correct.score) correct = cand;
     }
   };
   if (edgeRound) findCorrect(true);
   if (!correct) findCorrect(false);
+  correct = correct || plain;
 
   // 2. Nearly right: close by and facing roughly the same way, but the view is noticeably different.
   let near = null, nearFallback = null;
@@ -176,7 +204,7 @@ export function makeRound(t, roundSeed, opts = {}) {
     const heading = opts.sameHeading ? correct.heading : (correct.heading + rand(-40, 40) + 360) % 360;
     if (!inMap(x, y, 180) || !looksIntoMap(x, y, heading) || isWood(t, x, y)) continue;
     const sky = skyline(t, x, y, heading, FOV);
-    if (interest(t, x, y, heading, sky) < 0) continue;
+    if (interest(t, x, y, heading, sky, false, landformSeen(t, x, y, heading, sky.eye) > 0) < 0) continue;
     const diff = rms(sky, correct.sky);
     const cand = { x, y, heading, sky, diff };
     if (diff >= nearLo && diff <= nearHi) {
@@ -190,9 +218,12 @@ export function makeRound(t, roundSeed, opts = {}) {
   const wrong = [];
   // make sure at least one pin in the round is out near the edge looking in
   const needEdge = () => ![...pins, ...wrong].some((p) => isEdgeInward(p.x, p.y, p.heading));
+  // and one that looks at the landform too, just from somewhere else
+  const needForm = () => spots.length > 0 && correct.form > 0 && !wrong.some((p) => p.form > 0);
   for (let tries = 0; tries < 3000 && wrong.length < 2; tries++) {
     const relaxed = tries > 1200; // fall back to looser rules on awkward landscapes
     const edgeWanted = tries < 800 && needEdge();
+    const formWanted = tries < 800 && needForm();
     let x = rand(MAP_MIN + 250, MAP_MAX - 250), y = rand(MAP_MIN + 250, MAP_MAX - 250);
     let heading = opts.sameHeading ? correct.heading : rand(0, 360);
     if (edgeWanted) {
@@ -200,14 +231,17 @@ export function makeRound(t, roundSeed, opts = {}) {
       if (!s) continue;
       ({ x, y, heading } = s);
     }
+    if (formWanted && !opts.sameHeading) heading = aimAt(x, y);
     if (!inMap(x, y, 250) || !looksIntoMap(x, y, heading)) continue;
     if (isWood(t, x, y)) continue;
     if ([...pins, ...wrong].some((p) => Math.hypot(p.x - x, p.y - y) < (relaxed ? 450 : 650))) continue;
     const sky = skyline(t, x, y, heading, FOV);
-    if (!relaxed && interest(t, x, y, heading, sky, edgeWanted) < 0) continue;
+    const form = landformSeen(t, x, y, heading, sky.eye);
+    if (formWanted && !form) continue;
+    if (!relaxed && interest(t, x, y, heading, sky, edgeWanted, form > 0) < 0) continue;
     const diff = rms(sky, correct.sky);
     if (diff < (relaxed ? wrongMin - 0.8 : wrongMin)) continue;
-    wrong.push({ x, y, heading, sky, diff });
+    wrong.push({ x, y, heading, sky, form, diff });
   }
 
   // last resort on very plain landscapes: any open spot well away from the others

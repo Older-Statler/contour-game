@@ -37,11 +37,11 @@ function buildFeatures(form, rand, inner, rng, busy) {
   const near = (m) => C + rand(-m, m);
   const spur = (cx, cy, amp, sx, ang, strong = false) => {
     const dist = sx * (strong ? rand(0.8, 1.1) : rand(0.9, 1.4));
-    f.push({ cx: cx + Math.cos(ang) * dist, cy: cy + Math.sin(ang) * dist,
+    f.push({ spur: true, cx: cx + Math.cos(ang) * dist, cy: cy + Math.sin(ang) * dist,
       amp: amp * (strong ? rand(0.45, 0.6) : rand(0.3, 0.45)), sx: rand(320, 520), sy: rand(90, 140), rot: ang });
   };
   const valley = (cx, cy, rot, amp = rand(30, 60)) =>
-    f.push({ cx, cy, amp: -amp, sx: rand(900, 1400), sy: rand(120, 200), rot });
+    f.push({ valley: true, cx, cy, amp: -amp, sx: rand(900, 1400), sy: rand(120, 200), rot });
   switch (form) {
     case 'hill': { // one clear, rounded hill
       f.push({ cx: near(250), cy: near(250), amp: rand(150, 220), sx: rand(420, 560), sy: 0, rot: rand(0, Math.PI) });
@@ -154,6 +154,25 @@ function buildFeatures(form, rand, inner, rng, busy) {
   return f;
 }
 
+// The landform a level is about, as places on the map worth looking at.
+// spots: where to look; summits (saddle only): the two hilltops either side of the col.
+function landformOf(form, features, t) {
+  const spot = (f) => ({ x: f.cx, y: f.cy, rot: f.rot });
+  const onMap = (p) => p.x > MAP_MIN && p.x < MAP_MAX && p.y > MAP_MIN && p.y < MAP_MAX;
+  switch (form) {
+    case 'hill': case 'steep': return { form, spots: [spot(features[0])] };
+    case 'saddle': return { form, spots: [spot(features[2])], summits: [spot(features[0]), spot(features[1])] };
+    case 'spur': return { form, spots: features.filter((f) => f.spur).map(spot).filter(onMap) };
+    case 'valley': { // points along the valley floor
+      const v = features.find((f) => f.valley), spots = [];
+      for (let d = -1000; d <= 1000; d += 200) spots.push({ x: v.cx + v.cos * d, y: v.cy + v.sin * d, rot: v.rot });
+      return { form, spots: spots.filter(onMap) };
+    }
+    case 'crags': return { form, spots: [] }; // lakes and crags are found from the ground itself
+    default: return { form: 'mixed', spots: findPeaks(t, 3) };
+  }
+}
+
 // Builds a random landscape: a few hills (some with spurs), a valley or two, and gentle noise.
 export function generateTerrain(seed, opts = {}) {
   const rng = makeRng('terrain:' + (opts.form || 'mixed') + ':' + seed);
@@ -209,6 +228,7 @@ export function generateTerrain(seed, opts = {}) {
   t.streams = computeStreams(t);
   t.woods = computeWoods(t, rng, opts.woods ?? 0.42);
   t.hMax = t.h.reduce((m, v) => Math.max(m, v), t.base); // lets skyline() stop looking early
+  t.landform = landformOf(opts.form || 'mixed', features, t);
   t.contours = traceContours(t); // shared by the map, the 3D labels and the worksheet
   return t;
 }
@@ -415,6 +435,57 @@ export function findPeaks(t, count = 5) {
 }
 
 // ---------- What can be seen from a spot ----------
+// Is (bx, by, bH) in sight from (ax, ay, aEye)? near: ignore the last stretch before the target, in metres,
+// so a rounded hill still counts as seen when its own shoulder hides the very top.
+export function canSee(t, ax, ay, aEye, bx, by, bH, near = 0) {
+  const d = Math.hypot(bx - ax, by - ay);
+  const steps = Math.ceil(d / 20);
+  for (let s = 1; s < steps; s++) {
+    const f = s / steps;
+    if (d * (1 - f) < near) break;
+    const line = aEye + (bH - aEye) * f;
+    if (heightAt(t, ax + (bx - ax) * f, ay + (by - ay) * f) > line + 1) return false;
+  }
+  return true;
+}
+
+// Degrees from the way you're facing to a place: -180..180, negative = left
+export function relBearing(from, x, y) {
+  const b = (Math.atan2(x - from.x, y - from.y) * 180) / Math.PI;
+  return ((b - from.heading + 540) % 360) - 180;
+}
+
+// How well a view shows the level's landform: 0 not at all, 1 it's there, 2 a textbook view of it.
+export function landformSeen(t, x, y, heading, eye) {
+  const L = t.landform, pin = { x, y, heading };
+  const a = heading * Math.PI / 180;
+  const framed = (p, within, min, max, near) => {
+    const d = Math.hypot(p.x - x, p.y - y);
+    return d >= min && d <= max && Math.abs(relBearing(pin, p.x, p.y)) <= within
+      && canSee(t, x, y, eye, p.x, p.y, heightAt(t, p.x, p.y) + 2, near);
+  };
+  // looking across a ridge or slope shows its shape better than looking along it
+  const sideOn = (p) => Math.abs(Math.sin(a) * Math.cos(p.rot) + Math.cos(a) * Math.sin(p.rot)) < 0.6;
+  switch (L.form) {
+    case 'crags': return 0;
+    case 'valley': {
+      const n = L.spots.filter((p) => framed(p, 32, 150, 2400, 0)).length;
+      return n >= 5 ? 2 : n >= 3 ? 1 : 0;
+    }
+    case 'saddle': {
+      if (!framed(L.spots[0], 30, 250, 2400, 100)) return 0;
+      const n = L.summits.filter((p) => framed(p, 34, 300, 2600, 350)).length;
+      return n;
+    }
+    case 'spur': {
+      const seen = L.spots.filter((p) => framed(p, 28, 250, 1800, 120));
+      return !seen.length ? 0 : seen.some(sideOn) ? 2 : 1;
+    }
+    case 'steep': return !framed(L.spots[0], 26, 450, 2400, 350) ? 0 : sideOn(L.spots[0]) ? 2 : 1;
+    default: return L.spots.some((p) => framed(p, 26, 450, 2400, 350)) ? 1 : 0;
+  }
+}
+
 // Returns the skyline (the highest angle reached by the land) in degrees, sampled across the field of view.
 export function skyline(t, x, y, headingDeg, fovDeg = 70, samples = 29, range = 3200) {
   // This runs hundreds of times per round, so it compares rise/distance (the same order as the

@@ -13,13 +13,14 @@ Pick a track: **Scouts** (ages 10 to 14) or **Explorers** (14 to 18). Each track
 Explorers get harder rounds: pins have no arrows and the direction is given as a compass bearing (all four pins face that bearing, so they must orient the map), the nearly-right and wrong pins look more like the real view, the ground is busier, there are fewer woods to use as landmarks, and fewer contours are labelled.
 
 
-- Click a pin on the map, or press **A**, **B**, **C** or **D**.
+- Click a pin on the map, or press **A**, **B**, **C** or **D** to choose and the same letter again (or Enter) to lock it in.
 - After answering, click any pin (or press its letter) to see the view from there and compare.
-- After an answer the contour lines are drawn onto the 3D view (thicker every 50 m), so players can see how the map's lines sit on the real ground. **Hide contours** / **Show contours** (or **C**) toggles them. The thicker 50 m lines you can see are labelled with their height.
+- After an answer the contour lines are drawn onto the 3D view (thicker every 50 m), so players can see how the map's lines sit on the real ground. **Hide contours** / **Show contours** (or **T**) toggles them. The thicker 50 m lines you can see are labelled with their height.
 - **Next round** (or Enter) gives a new view on the same landscape. **New landscape** makes a fresh map.
 - Each landscape has a name such as `fox-7731`, shown at the top and in the address (`#level=scouts-3&seed=fox-7731`). Share or bookmark it to replay the same landscape.
 
-- **Give a clue** (or **H**) reveals one clue at a time before anyone answers: uphill or downhill, how steep, which hill is in view, where the woods are, and which way you face.
+- **Give a clue** (or **H**) reveals one clue at a time before anyone answers: uphill or downhill, how steep, which hill is in view, where the woods are, and which way you face. The first clue is free; asking for more takes a point off the round.
+- **Try again** at the end of a level gives new views on the same landscape.
 - After an answer, the game explains why: what you'd see from the pin you picked, and what to look for from the right one. Dashed lines on the map show the hills you can see from the pin.
 
 ### Printable worksheet
@@ -39,12 +40,12 @@ Developers: when releasing, bump `VERSION` in `sw.js` and add any new files to i
 - **New session** (in Teams) resets the scores but keeps the names, and remembers the last winners.
 - Scores are saved in this browser on this laptop (local storage), so they survive a refresh or a restart, and nothing is sent anywhere. A different browser or laptop starts with its own scores.
 
-Scoring: 2 points for the correct pin, 1 for the nearly-right pin.
+Scoring: 2 points for the correct pin, 1 for the nearly-right pin, 1 less if you used more than one clue.
 
 ## How it works
 
 - `js/terrain.js` generates hills, spurs, valleys, streams and woods from the seed, traces contours (10 m interval, every 50 m thicker and labelled with the top of the number facing uphill, as on OS maps) and works out what can be seen from a spot.
-- `js/rounds.js` picks the correct viewpoint (standing a little above the ground in front, looking across at hills a few hundred metres away), a nearly-right pin close by facing a similar way, and two wrong pins whose skylines clearly differ.
+- `js/rounds.js` picks the correct viewpoint (with the level's landform in view, looking up at it in some rounds and down or across in others), a nearly-right pin close by facing a similar way, and two wrong pins whose skylines clearly differ.
 - `js/explain.js` works out what each pin would see (slope, contour spacing, hills in view, valleys, woods) and turns it into the feedback and clue sentences.
 - `js/levels.js` holds the tracks, levels and lesson text. Edit the wording there.
 - `js/worksheet.js` builds the printable worksheet pages (shown only when printing).
