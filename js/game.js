@@ -8,6 +8,7 @@ import { randomSeed } from './rng.js';
 import { describe, explainCorrect, explainDifference, clues, compassWord } from './explain.js';
 import { TRACKS, ROUNDS_PER_LEVEL, levelsFor, parseLevel } from './levels.js';
 import { Teams } from './teams.js';
+import { drawLesson } from './lesson-pics.js';
 import { buildWorksheet } from './worksheet.js';
 
 const $ = (id) => document.getElementById(id);
@@ -76,14 +77,19 @@ function showLesson() {
   const lv = currentLevel();
   $('card-title').textContent = `${TRACKS[state.track].name} · Level ${lv.number}: ${lv.name}`;
   $('card-body').textContent = lv.lesson;
-  $('card-sub').textContent = `${ROUNDS_PER_LEVEL} rounds. 2 points for the right pin, 1 for the nearly-right one. The first clue is free. Look at the map now, then start.`;
+  $('card-sub').textContent = `${ROUNDS_PER_LEVEL} rounds. 2 points for the right pin, 1 for the nearly-right one. The first clue is free. The purple line is the same contour in both pictures.`;
   $('card-go').textContent = 'Start ▶';
   $('card-again').hidden = true;
+  $('card').classList.add('lesson');
+  $('card-pics').hidden = false;
   $('card').hidden = false;
+  drawLesson(lv.form, $('pic-map'), $('pic-block'));
   $('card-go').onclick = () => { $('card').hidden = true; startTimer(); };
 }
 
 function showLevelEnd() {
+  $('card').classList.remove('lesson');
+  $('card-pics').hidden = true;
   const lv = currentLevel();
   const levels = levelsFor(state.track);
   const max = ROUNDS_PER_LEVEL * 2;
@@ -561,6 +567,7 @@ function queueResize() {
   requestAnimationFrame(() => {
     resizeQueued = false;
     map.resize(); view.resize();
+    if (!$('card').hidden && !$('card-pics').hidden) drawLesson(currentLevel().form, $('pic-map'), $('pic-block'));
     if (!$('thumbs').hidden) buildThumbs();
   });
 }
